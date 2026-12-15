@@ -225,6 +225,7 @@ async function offerUpdate({ force = false } = {}) {
     return true;
   } catch (e) {
     s.error(`Update failed: ${String(e.message || e).split("\n")[0]}`);
+    if (e.changed) return true; // the files on disk may be half updated: do not carry on with them
     p.log.info(manualHint(info));
     return false;
   }

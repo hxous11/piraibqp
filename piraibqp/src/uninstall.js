@@ -42,6 +42,8 @@ export function plan() {
     else if (BUNDLE_DIR === "/opt/piraibqp") manual = "Then remove the program with:  sudo apt remove piraibqp";
     else remove.push(BUNDLE_DIR);
     if (process.platform === "darwin") steps.push("remove the Terminal command /usr/local/bin/piraibqp");
+  } else if (kind === "git") {
+    manual = `This copy runs from a git checkout: delete ${path.dirname(PKG_DIR)} and, if you installed it with npm, run  npm uninstall -g piraibqp`;
   } else if (kind === "npm-global") {
     if (canWrite(path.dirname(PKG_DIR))) steps.push("run  npm uninstall -g piraibqp");
     else manual = `Then remove the program with:  ${process.platform === "win32" ? "" : "sudo "}npm uninstall -g piraibqp`;

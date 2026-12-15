@@ -47,6 +47,14 @@ downloads the new app files from the release, checks them against the release's 
 them the next time you start piraibqp. Your settings and cache are kept. If the install folder is not writable (for
 example `/opt` on Linux), it tells you which file to download instead.
 
+**Running from a git checkout** (cloned from GitHub, then `npm install -g ./piraibqp` or `node bin/piraibqp.js`): the same
+offer appears. Accepting fetches the release's tag (`v<version>`) from github.com, fast-forwards the checkout to it and
+reinstalls the dependencies from the lockfile (`npm ci --omit=dev --ignore-scripts`). It never overwrites work: with
+uncommitted changes, or local commits the tag does not contain, it stops and tells you to run `git pull` yourself.
+It moves whatever branch is checked out, and only when that branch can fast-forward to the release tag. The update is
+all or nothing: `node_modules` is set aside during the install, and if the install fails the old `node_modules` and the
+old commit are restored. Set `PIRAIBQP_NO_GIT_UPDATE=1` to turn it off, e.g. in a development checkout.
+
 To check right away: **Settings → Check for updates**, or `piraibqp update`.
 
 If your computer blocks the installer, see [If your computer blocks it](https://github.com/hxous11/piraibqp#if-your-computer-blocks-it).

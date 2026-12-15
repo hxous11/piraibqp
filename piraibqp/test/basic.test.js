@@ -102,6 +102,61 @@ test("PDF path comes from the page's contentUrl, on this site only", async () =>
   assert.equal(pdfPathOf("<html>no data</html>"), null);
 });
 
+test("update: a git checkout fast-forwards to the release tag, and never overwrites local work", async () => {
+  const { updateCheckout } = await import("../src/update.js");
+  const { execFileSync } = await import("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pq-git-"));
+  const g = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd, stdio: "pipe" });
+  const release = (repo, v) => {
+    fs.mkdirSync(path.join(repo, "piraibqp"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "piraibqp", "package.json"), JSON.stringify({ name: "piraibqp", version: v }));
+    g(repo, "add", "-A");
+    g(repo, "commit", "-qm", v);
+    g(repo, "tag", `v${v}`);
+  };
+  try {
+    const origin = path.join(dir, "origin");
+    fs.mkdirSync(origin);
+    g(origin, "init", "-q", "-b", "main");
+    release(origin, "1.0.0");
+    const root = path.join(dir, "clone");
+    execFileSync("git", ["clone", "-q", origin, root], { stdio: "pipe" });
+    release(origin, "1.1.0");
+    assert.throws(() => updateCheckout(root, "1.1.0; rm -rf /", { remote: origin, install: false }), /unexpected version/);
+    updateCheckout(root, "1.1.0", { remote: origin, install: false });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, "piraibqp", "package.json"), "utf8")).version, "1.1.0");
+    // a failing install is rolled back: same commit, same node_modules, nothing left over
+    release(origin, "1.1.5");
+    const pkg = path.join(root, "piraibqp");
+    fs.mkdirSync(path.join(pkg, "node_modules"));
+    fs.writeFileSync(path.join(pkg, "node_modules", "marker"), "old");
+    const head = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" });
+    const broken = [process.execPath, "-e", "require('fs').mkdirSync('node_modules'); require('fs').writeFileSync('node_modules/partial','x'); process.exit(1)"];
+    assert.throws(() => updateCheckout(root, "1.1.5", { remote: origin, install: broken }), /nothing was changed/);
+    assert.equal(execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }), head);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(pkg, "package.json"), "utf8")).version, "1.1.0");
+    assert.ok(fs.existsSync(path.join(pkg, "node_modules", "marker")) && !fs.existsSync(path.join(pkg, "node_modules", "partial")));
+    assert.ok(!fs.existsSync(path.join(pkg, "node_modules.old")));
+    // a working install replaces node_modules and removes the old copy
+    updateCheckout(root, "1.1.5", { remote: origin, install: [process.execPath, "-e", "require('fs').mkdirSync('node_modules'); require('fs').writeFileSync('node_modules/new','x')"] });
+    assert.ok(fs.existsSync(path.join(pkg, "node_modules", "new")) && !fs.existsSync(path.join(pkg, "node_modules", "marker")) && !fs.existsSync(path.join(pkg, "node_modules.old")));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(pkg, "package.json"), "utf8")).version, "1.1.5");
+    // local edits block the update; the tag is not fetched into a dirty tree
+    release(origin, "1.2.0");
+    fs.writeFileSync(path.join(root, "piraibqp", "package.json"), "{}");
+    assert.throws(() => updateCheckout(root, "1.2.0", { remote: origin, install: false }), /local changes/);
+    g(root, "checkout", "--", ".");
+    // local commits that the tag does not contain are kept: the fast-forward is refused
+    fs.writeFileSync(path.join(root, "mine.txt"), "x");
+    g(root, "add", "-A");
+    g(root, "commit", "-qm", "mine");
+    assert.throws(() => updateCheckout(root, "1.2.0", { remote: origin, install: false }));
+    assert.ok(fs.existsSync(path.join(root, "mine.txt")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("update: version compare and archive checks", async () => {
   const { newer, installArchive } = await import("../src/update.js");
   const { execFileSync } = await import("node:child_process");
