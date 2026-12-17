@@ -44,7 +44,6 @@ main { flex: 1; width: 100%; max-width: 800px; margin: 0 auto; padding: clamp(40
 .rbar button { background: none; border: 0; min-width: 32px; min-height: 32px; border-radius: 8px; color: var(--ink); font-size: 16px; line-height: 1; }
 .rbar button:hover { background: var(--soft); }
 .rbar .pctb { font-size: 13px; min-width: 52px; color: var(--grey); }
-.rbar a { color: var(--ink); text-decoration: none; font-weight: 500; min-width: 64px; text-align: right; }
 .rpages { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; outline: none; }
 .rpages img { display: block; flex: none; margin: 0 auto; max-width: none; height: auto; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04); }
 .reader-note { padding: 24px; }

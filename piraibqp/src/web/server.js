@@ -14,7 +14,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { addWritingSpace, assemble, clearAllCaches, describe, MAX_MARKS, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, searchLevels, topicGroups, wantFor } from "../core.js";
+import { addWritingSpace, assemble, Cancelled, clearAllCaches, describe, MAX_MARKS, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, searchLevels, topicGroups, wantFor } from "../core.js";
 import { Library } from "../library.js";
 import { outline, pageImage } from "./render.js";
 import { CACHE_LIMITS, PKG_DIR, readJSON, saveSettings, settings, sub, writeJSON } from "../paths.js";
@@ -199,12 +199,16 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
     save(j);
     emit(j);
     await exclusive(async () => {
+      if (j.cancel) return discard(j); // cancelled while it waited
       j.status = "running";
       const cfg = settings();
+      let res = null;
       try {
         progress(j, "Opening the subject", 0.02);
         const ctx = await prepare(j.request);
         const { search, info, desc } = ctx;
+        j.search = search;
+        if (j.cancel) throw new Cancelled();
         j.title = desc.title;
         j.subtitle = `${j.request.marks} marks · ${j.request.minutes} minutes`;
         search.onProgress = () => progress(j, `Finding questions · ${search.used.length} papers read`, 0.05 + 0.65 * search.progress());
@@ -217,23 +221,40 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
         if (found < j.request.marks) j.warnings.push(`Only ${found} marks of questions match, so the paper is shorter than ${j.request.marks}.`);
         if (repeats) j.warnings.push(`${repeats} question${repeats > 1 ? "s were" : " was"} also in a paper from the last 14 days: there were not enough new ones.`);
         let stage = "Building the paper";
-        const res = await assemble(search, picked, { ...desc, minutes: j.request.minutes, outDir: cfg.outDir, answerKey: cfg.answerKey, space: cfg.writingSpace ? "lines" : "none", spacePer: cfg.spacePer }, {
+        res = await assemble(search, picked, { ...desc, minutes: j.request.minutes, outDir: cfg.outDir, answerKey: cfg.answerKey, space: cfg.writingSpace ? "lines" : "none", spacePer: cfg.spacePer }, {
           onStage: (m) => progress(j, (stage = m), j.progress),
           onProgress: (f) => progress(j, stage, 0.7 + 0.3 * f),
           onWarn: (m) => j.warnings.push(m),
         });
+        if (j.cancel) throw new Cancelled();
         lib.trimCache();
         rememberUsed(picked.map(qid));
         saveSettings({ subject: info.subject.slug, marks: j.request.marks });
         Object.assign(j, { search, picked, info: ctx, outs: res.outs, usedSlugs: search.used.map((e) => e.slug), status: "done", stage: "Ready", progress: 1, file: path.basename(res.outs[0]).replace(/\.pdf$/i, "") });
         summarize(j, ctx, res.list);
       } catch (e) {
+        if (j.cancel || e instanceof Cancelled) {
+          lib.saveTags(); // what was learnt about the papers read is kept; the paper and its questions are not
+          return discard(j, res?.outs);
+        }
         Object.assign(j, { status: "failed", stage: "Stopped", error: errText(e) });
         if (process.env.DEBUG) log(e?.stack || e);
       }
       save(j);
       emit(j, true);
     });
+  }
+
+  /**
+   * A cancelled build leaves nothing behind: no job, no PDF, and its questions are not counted as used (so the
+   * repeat check is not thrown off by a paper nobody saw). Papers it downloaded stay in the cache for next time.
+   */
+  function discard(j, outs = j.outs) {
+    for (const f of outs || []) fs.rmSync(f, { force: true });
+    jobs.delete(j.id);
+    fs.rmSync(jobFile(j.id), { force: true });
+    Object.assign(j, { status: "cancelled", stage: "Cancelled", search: null });
+    emit(j, true);
   }
 
   /** A finished job's search and questions, found again after a restart (from the papers already on disk). */
@@ -319,7 +340,7 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
   function settingsView() {
     const cfg = settings();
     const c = lib.cacheInfo();
-    return { outDir: cfg.outDir, writingSpace: cfg.writingSpace, spacePer: cfg.spacePer, answerKey: cfg.answerKey, cacheLimitMB: cfg.cacheLimitMB, cacheLimits: CACHE_LIMITS, cacheMB: Math.round(c.mb), cacheFiles: c.files };
+    return { outDir: cfg.outDir, writingSpace: cfg.writingSpace, spacePer: cfg.spacePer, answerKey: cfg.answerKey, avoidRepeats: cfg.avoidRepeats, cacheLimitMB: cfg.cacheLimitMB, cacheLimits: CACHE_LIMITS, cacheMB: Math.round(c.mb), cacheFiles: c.files };
   }
 
   async function api(req, res, url) {
@@ -360,6 +381,12 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
         listeners.get(j.id).add(res);
         req.on("close", () => listeners.get(j.id)?.delete(res));
         return;
+      }
+      if (c === "cancel" && m === "POST") {
+        if (j.status !== "running" && j.status !== "queued") return send(res, 200, { ok: true, status: j.status });
+        j.cancel = true;
+        if (j.search) j.search.cancelled = true; // stops after the paper it is reading
+        return send(res, 200, { ok: true, status: "cancelling" });
       }
       if (c === "resume" && m === "POST") {
         if (j.status === "running" || j.status === "queued") return send(res, 200, publicJob(j));
@@ -417,6 +444,7 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
       if (body.space === "off") patch.writingSpace = false;
       if (["appended", "separate", "none"].includes(body.answerKey)) patch.answerKey = body.answerKey;
       if (CACHE_LIMITS.includes(body.cacheLimitMB)) patch.cacheLimitMB = body.cacheLimitMB;
+      if (typeof body.avoidRepeats === "boolean") patch.avoidRepeats = body.avoidRepeats;
       saveSettings(patch);
       if (patch.cacheLimitMB) lib.trimCache(new Set());
       return send(res, 200, settingsView());

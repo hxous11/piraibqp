@@ -8,13 +8,21 @@ import { contentRegions } from "./extract/language.js";
 import { findQuestions } from "./extract/paper.js";
 import { openPdf, Pages } from "./pdf.js";
 import { sessionKey, sessionYear } from "./library.js";
-import { dataDir, readJSON, sub, writeJSON } from "./paths.js";
+import { dataDir, readJSON, settings, sub, writeJSON } from "./paths.js";
 import { BASE, SiteError } from "./site.js";
 import { PaperQueue } from "./search.js";
 import { hasAnswerSpace, partsOf } from "./space.js";
 import { topicGroups } from "./topics.js";
 
 export const MAX_MARKS = 150;
+
+/** A build stopped on purpose (the user went back): nothing of it is kept. */
+export class Cancelled extends Error {
+  constructor() {
+    super("Cancelled");
+    this.name = "Cancelled";
+  }
+}
 export const MAX_FETCH = 60; // new papers per build at most: about a minute of downloads
 export const wantFor = (m) => Math.max(m * 2, m + 20); // enough to choose from and spread over topics
 
@@ -136,6 +144,7 @@ export function pickAcrossTypes(qs, target, laneOf, fit) {
 const RECENT_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 export const recentFile = () => sub("index", "recent.json");
 export function recentIds() {
+  if (settings().avoidRepeats === false) return new Set(); // Settings: questions may repeat
   const now = Date.now();
   const all = readJSON(recentFile(), {});
   return new Set(Object.entries(all).filter(([, t]) => now - t < RECENT_MS).map(([k]) => k));
@@ -335,7 +344,7 @@ export class Search {
     this.want = want;
     this.chain = this.chain.catch(() => {}).then(async () => {
       this.qs = this.match(this.used);
-      while (this.queue.size && this.fetched < MAX_FETCH && (this.freshMarks() < this.want || (this.chosen && (this.yearsOf(this.qs) < this.wantYears || this.unseenTypes().size)))) {
+      while (!this.cancelled && this.queue.size && this.fetched < MAX_FETCH && (this.freshMarks() < this.want || (this.chosen && (this.yearsOf(this.qs) < this.wantYears || this.unseenTypes().size)))) {
         const unseen = this.chosen ? this.unseenTypes() : new Set();
         const batch = this.queue.next(4, (e) => unseen.has(e.meta.paper || "?"));
         this.fetched += batch.length;
@@ -350,6 +359,7 @@ export class Search {
         }
         this.onProgress?.();
       }
+      if (this.cancelled) throw new Cancelled();
     });
     return this.chain;
   }
@@ -432,7 +442,12 @@ export function describe(info, level, picks, skills = [], types = null) {
  * o: {title, topicParts, fileParts, levelName, minutes, outDir, answerKey, space ("lines"|"none"), spacePer, file?}
  * Returns {list, outs, total}.
  */
-export async function assemble(search, picked, o, { onProgress = () => {}, onWarn = () => {}, onStage = () => {} } = {}) {
+export async function assemble(search, picked, o, { onProgress = () => {}, onWarn = () => {}, onStage: stage = () => {} } = {}) {
+  // each stage starts only if the build was not cancelled meanwhile
+  const onStage = (m) => {
+    if (search.cancelled) throw new Cancelled();
+    stage(m);
+  };
   const { lib, info, level } = search;
   const acq = info.acq;
   const syllabus = info.syllabus;

@@ -152,6 +152,7 @@ async function settingsMenu() {
         { value: "outDir", label: "Save papers to", hint: tilde(cfg.outDir) },
         { value: "writingSpace", label: "Writing space", hint: !cfg.writingSpace ? "off" : cfg.spacePer === "part" ? "after each part · 2 lines per mark" : "after each whole question · 2 lines per mark" },
         { value: "answerKey", label: "Answer key", hint: key[cfg.answerKey] },
+        { value: "repeats", label: "Repeat check", hint: cfg.avoidRepeats ? "on · avoids questions from your last 14 days" : "off · questions may repeat" },
         { value: "checkUpdates", label: "Check for updates", hint: "checks now · also checked every start" },
         { value: "cacheLimit", label: "Keep downloaded papers", hint: `up to ${cfg.cacheLimitMB} MB · ${c.mb.toFixed(0)} MB used` },
         { value: "clear", label: "Clear cache", hint: `${c.files} PDFs, ${c.mb.toFixed(0)} MB, and saved topic lists` },
@@ -191,6 +192,9 @@ async function settingsMenu() {
     } else if (pick === "answerKey") {
       const v = await p.select({ message: "Answer key", initialValue: cfg.answerKey, options: Object.entries(key).map(([value, label]) => ({ value, label })) });
       if (!p.isCancel(v)) saveSettings({ answerKey: v });
+    } else if (pick === "repeats") {
+      saveSettings({ avoidRepeats: !cfg.avoidRepeats });
+      p.log.info(!cfg.avoidRepeats ? "Repeat check on: questions from your papers of the last 14 days are used only when there are not enough others." : "Repeat check off: questions may repeat.");
     } else if (pick === "clear") {
       const ok = await p.confirm({ message: "Delete cached PDFs, extracted questions and topic lists? They are downloaded again when needed.", initialValue: false });
       if (ok === true) {

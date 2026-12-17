@@ -79,9 +79,10 @@ Library → Settings) to stop it.
   finds subtopics in every theme ("enzymes", "C1"). Level is HL (the whole course: HL and SL papers, every
   subtopic) or SL (SL papers and SL subtopics only). Language acquisition
   subjects choose reading and/or writing instead.
-- **Your paper**: a progress line while papers are read, then the paper itself in piraibqp's own reader (beside
-  the details on a wide window, below them on a narrower one or a phone: page count, zoom, download), **Download PDF** (and the separate answer key, if
-  set), the list of questions with their source, and **Swap** on each: it puts in another question on the same
+- **Your paper**: a progress line while papers are read (going back with **← Change** or the browser's back button
+  cancels the build: nothing of it is kept, and its questions do not count as used), then the paper itself in
+  piraibqp's own reader (beside the details on a wide window, below them on a narrower one or a phone: page count
+  and zoom), **Download PDF** (and the separate answer key, if set), the list of questions with their source, and **Swap** on each: it puts in another question on the same
   subtopic from the same paper type (one not used in the last 14 days when there is one) and rebuilds the PDF.
 - **Library**: every paper you built (open it again, or **Again** to load its settings), **Writing space** (drop
   PDFs to get a copy with answer lines, saved in `<papers folder>/Writing space`), and **Settings** (click a row to
@@ -132,8 +133,9 @@ which questions came from it, and links to the paper and its markscheme on the s
 File names are short: `BIO HL A 30m 12-12.pdf`, `MAA SL 1.2-1.7 40m 12-12.pdf` (subject, level, topics, marks,
 day-month; a number is added if the name is taken).
 
-Questions put in a paper during the last 14 days are not picked again, so building twice in a row gives a different
-paper. Only when there are not enough new ones are some of them used again, and piraibqp says how many.
+With the **repeat check** on (the default), questions put in a paper during the last 14 days are not picked again,
+so building twice in a row gives a different paper. Only when there are not enough new ones are some of them used
+again, and piraibqp says how many. With it off, questions may repeat.
 
 ### Settings (`?`)
 - **Save papers to**: the default folder.
@@ -143,6 +145,7 @@ paper. Only when there are not enough new ones are some of them used again, and 
   question is never cut through a diagram or table (that part's lines move down to the next part).
 - **Keep downloaded papers**: how much space downloaded PDFs may use (200 MB, 500 MB (default), 1 GB or 2 GB).
   The least recently used are removed first; they are downloaded again if needed.
+- **Repeat check**: on (default) avoids questions from your papers of the last 14 days; off lets questions repeat.
 - **Answer key**: after the questions, a separate PDF, or off. Markschemes are downloaded only for the papers the
   chosen questions come from, and not at all when the key is off.
 - **Check for updates**: checks GitHub now (it is also checked every time piraibqp starts).

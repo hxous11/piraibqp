@@ -152,8 +152,7 @@ function buildReader(box, f, id) {
       h("span", { class: "zoom" },
         h("button", { type: "button", "aria-label": "Zoom out", onClick: () => zoom(-0.25) }, "−"),
         h("button", { type: "button", class: "pctb", "aria-label": "Fit to width", onClick: () => zoom(0) }, pct),
-        h("button", { type: "button", "aria-label": "Zoom in", onClick: () => zoom(0.25) }, "+")),
-      h("a", { href: `/api/jobs/${id}/file?i=0`, download: f.name }, "Download")),
+        h("button", { type: "button", "aria-label": "Zoom in", onClick: () => zoom(0.25) }, "+"))),
     pages));
   draw();
   let last = pages.clientWidth;
@@ -488,7 +487,7 @@ function paperView(id) {
     return out;
   }
   if (busy) {
-    add(out, h("h1", {}, "Building your paper"), h("p", { class: "muted" }, "Papers already on this computer are used first. You can leave this page; the build carries on."));
+    add(out, h("h1", {}, "Building your paper"), h("p", { class: "muted" }, "Papers already on this computer are used first. Going back cancels this build, and nothing of it is kept."));
     return out;
   }
   const qn = j.questions.length;
@@ -568,6 +567,7 @@ function libraryView() {
       h("h2", {}, "Settings"),
       !st ? null : h("div", { class: "rows", style: "margin-top:8px" },
         cycle("Writing space", !st.writingSpace ? "off" : st.spacePer, [["part", "After each part"], ["question", "After each question"], ["off", "Off"]], (v) => ({ space: v })),
+        cycle("Repeat check", st.avoidRepeats, [[true, "On"], [false, "Off"]], (v) => ({ avoidRepeats: v }), st.avoidRepeats ? "Avoids questions from your last 14 days · " : "Questions may repeat · "),
         cycle("Answer key", st.answerKey, [["appended", "At the end"], ["separate", "Separate PDF"], ["none", "Off"]], (v) => ({ answerKey: v })),
         cycle("Keep downloaded papers", st.cacheLimitMB, st.cacheLimits.map((mb) => [mb, mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`]), (v) => ({ cacheLimitMB: v }), `${st.cacheMB} MB used · `),
         folderSetting(st)),
@@ -649,7 +649,20 @@ async function stopServer() {
 }
 
 // ---------- start
+// going back from a paper that is still being built cancels it (the server keeps nothing of it)
+let lastRoute = location.hash;
+function cancelBuild(id) {
+  const j = jobs[id];
+  if (!j || !["running", "queued"].includes(j.status)) return;
+  if (stream?.id === id) stream.es.close(), (stream = null);
+  delete jobs[id];
+  libraryJobs = null;
+  api(`jobs/${id}/cancel`, { method: "POST" }).catch(() => {});
+}
 window.addEventListener("hashchange", () => {
+  const from = lastRoute.match(/^#\/paper\/(\w+)/);
+  lastRoute = location.hash;
+  if (from && /^#?\/?$/.test(location.hash)) cancelBuild(from[1]);
   if (location.hash.startsWith("#/library")) libraryJobs = null;
   S.swapError = null;
   render();

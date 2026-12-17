@@ -64,6 +64,7 @@ const DEFAULT_SETTINGS = {
   writingSpace: true, // boxed dotted lines, 2 per mark
   spacePer: "part", // "part": after each marked part, (a), (b)(i)...; "question": after the whole question
   cacheLimitMB: 500, // downloaded PDFs kept for reuse (least recently used are removed first)
+  avoidRepeats: true, // repeat check: questions from papers of the last 14 days are used only when there are not enough others
 };
 export const CACHE_LIMITS = [200, 500, 1000, 2000];
 
@@ -74,6 +75,7 @@ export function settings() {
   if (!CACHE_LIMITS.includes(s.cacheLimitMB)) s.cacheLimitMB = DEFAULT_SETTINGS.cacheLimitMB;
   if (!["part", "question"].includes(s.spacePer)) s.spacePer = DEFAULT_SETTINGS.spacePer;
   if (typeof s.outDir !== "string" || !s.outDir.trim()) s.outDir = DEFAULT_SETTINGS.outDir;
+  if (typeof s.avoidRepeats !== "boolean") s.avoidRepeats = DEFAULT_SETTINGS.avoidRepeats;
   return s;
 }
 

@@ -144,6 +144,7 @@ SETTINGS (Library > Settings, or ? on the first menu of piraibqp --cli)
   Save papers to   default folder (Documents/IB practice papers)
   Writing space    after each part / after the whole question / off; 2 lines per mark
   Keep downloaded papers  up to 200 MB / 500 MB / 1 GB / 2 GB
+  Repeat check     on: avoids questions from your last 14 days / off: may repeat
   Answer key       after the questions / separate PDF / off
   Check for updates  check now (also checked every start)
   Clear cache      delete downloaded PDFs and saved topic lists
