@@ -26,7 +26,8 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 
 .top { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 28px var(--gutter); }
-.brand { font-weight: 600; font-size: 15px; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; text-decoration: none; }
+.brand img { display: block; }
 .top nav { display: flex; gap: 32px; }
 .top nav a { font-size: 15px; color: var(--grey); text-decoration: none; padding: 10px 0; }
 .top nav a[aria-current="page"] { color: var(--ink); }
@@ -36,14 +37,23 @@ main { flex: 1; width: 100%; max-width: 800px; margin: 0 auto; padding: clamp(40
 .stage.with-viewer { display: grid; grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: clamp(40px, 4vw, 72px); max-width: 1560px; margin: 0 auto; padding: 0 var(--gutter); }
 .stage.with-viewer main { max-width: none; margin: 0; padding-left: 0; padding-right: 0; }
 .viewer { position: sticky; top: 24px; align-self: start; height: calc(100vh - 48px); margin: 24px 0 48px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--soft); }
-.viewer iframe { display: block; width: 100%; height: 100%; border: 0; }
+.reader { display: flex; flex-direction: column; height: 100%; }
+.rbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #fff; font-size: 13px; color: var(--grey); font-variant-numeric: tabular-nums; }
+.rbar .count { min-width: 64px; }
+.rbar .zoom { display: inline-flex; align-items: center; gap: 2px; }
+.rbar button { background: none; border: 0; min-width: 32px; min-height: 32px; border-radius: 8px; color: var(--ink); font-size: 16px; line-height: 1; }
+.rbar button:hover { background: var(--soft); }
+.rbar .pctb { font-size: 13px; min-width: 52px; color: var(--grey); }
+.rbar a { color: var(--ink); text-decoration: none; font-weight: 500; min-width: 64px; text-align: right; }
+.rpages { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; outline: none; }
+.rpages img { display: block; flex: none; margin: 0 auto; max-width: none; height: auto; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04); }
+.reader-note { padding: 24px; }
 @media (max-width: 1100px) {
   .stage.with-viewer { display: flex; flex-direction: column; padding: 0; max-width: none; }
   .stage.with-viewer main { max-width: 800px; margin: 0 auto; padding: clamp(40px, 10vh, 112px) var(--gutter) 48px; }
   .viewer { position: static; width: calc(100% - 2 * var(--gutter)); max-width: 800px; height: 85vh; margin: 0 auto 96px; }
 }
-/* phones show PDFs poorly inside a page: Open and Download are there instead */
-@media (max-width: 700px) { .viewer { display: none; } }
+@media (max-width: 700px) { .viewer { height: 78vh; } .rpages { padding: 12px; gap: 10px; } }
 .foot { padding: 32px var(--gutter) 40px; font-size: 14px; line-height: 1.6; }
 
 /* the sentence */
@@ -159,3 +169,4 @@ section + section { margin-top: 88px; }
   .top nav { gap: 24px; }
 }
 .nowrap { white-space: nowrap; }
+.hint { margin: 16px 0 0; }

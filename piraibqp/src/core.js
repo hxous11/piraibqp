@@ -166,6 +166,40 @@ export function withParts(item, pages, per) {
   return { ...item, regions, breaks };
 }
 
+/** The periodic table page some papers print before question 1 (its heading, or a run of element symbols). */
+const ELEMENTS = /\b(?:He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra)\b/g;
+export const isPeriodicTable = (text) => /periodic table/i.test(text) || (text.match(ELEMENTS) || []).length >= 30;
+
+/**
+ * Empty space inside a region (room left for working, a half-empty page) is not copied: the region is cut into
+ * the pieces that have something printed in them, wherever there is a gap of at least GAP points. Gaps between
+ * the lines of a paragraph or a table are much smaller, so text and diagrams stay whole.
+ */
+const GAP = 20;
+export function pieces(pages, r) {
+  const bands = pages.bands(r.page, r.y0, r.y1);
+  if (!bands.length) return [r];
+  const groups = [];
+  for (const [a, d] of bands) {
+    const g = groups.at(-1);
+    if (g && a - g[1] < GAP) g[1] = Math.max(g[1], d);
+    else groups.push([a, d]);
+  }
+  return groups.map(([a, d]) => ({ ...r, y0: Math.max(r.y0, a - 3), y1: Math.min(r.y1, d + 3) })).filter((x) => x.y1 - x.y0 >= 4);
+}
+
+/** An item with its regions cut into pieces (writing space after a part stays after that part's last piece). */
+export function compactItem(item, pagesOf) {
+  const regions = [];
+  const breaks = item.breaks ? new Map() : null;
+  for (const [i, r] of item.regions.entries()) {
+    regions.push(...pieces(pagesOf(r.file), r));
+    if (breaks && item.breaks.has(i)) breaks.set(regions.length - 1, item.breaks.get(i));
+  }
+  const answer = item.answer.flatMap((r) => (r.cell || !r.file ? [r] : pieces(pagesOf(r.file), r)));
+  return { ...item, regions, answer, ...(breaks ? { breaks } : {}) };
+}
+
 // ---------- 1. a subject: its documents and, for most subjects, its topics from the latest guide
 export async function openSubject(lib, subject, onStatus = () => {}) {
   const acq = !!subject.acq;
@@ -182,6 +216,17 @@ export async function openSubject(lib, subject, onStatus = () => {}) {
   lib.useTags(subject, syllabus);
   const levels = ["HL", "SL"].filter((l) => entries.some((e) => e.meta.level === l));
   return { subject, acq, entries, syllabus, levels, lit: /^English A/i.test(subject.name) };
+}
+
+/**
+ * The levels to search for a choice of "HL" or "SL": HL covers the whole course, so its papers and the SL papers
+ * (whose questions are on the same SL content) are both used; SL uses only SL papers. Subjects without levels: both.
+ */
+export function searchLevels(info, choice) {
+  if (!info.levels.length) return ["HL", "SL"];
+  const want = choice === "SL" ? ["SL"] : ["HL", "SL"];
+  const got = want.filter((l) => info.levels.includes(l));
+  return got.length ? got : [...info.levels];
 }
 
 /** The question papers for these levels. */
@@ -374,10 +419,10 @@ export function describe(info, level, picks, skills = [], types = null) {
   }
   if (info.acq) for (const k of skills) topicParts.push(k === "reading" ? "Reading" : "Writing"), fileParts.push(k === "reading" ? "Reading" : "Writing");
   const topicNote = topicParts.length > 6 ? `${topicParts.slice(0, 5).join(", ")} +${topicParts.length - 5}` : topicParts.join(", ");
-  const levelName = level.length > 1 ? "SL+HL" : level[0];
+  const levelName = !info.levels?.length ? "" : level.includes("HL") ? "HL" : level[0];
   const typeNote = types ? types.map((t) => `P${t}`).join(" ") : "";
   if (typeNote) fileParts.unshift(typeNote);
-  const title = `${info.subject.name} ${levelName}${typeNote ? ` · ${types.map((t) => `Paper ${t}`).join(", ")}` : ""}${topicNote ? ` · ${topicNote}` : ""}`;
+  const title = `${[info.subject.name, levelName].filter(Boolean).join(" ")}${typeNote ? ` · ${types.map((t) => `Paper ${t}`).join(", ")}` : ""}${topicNote ? ` · ${topicNote}` : ""}`;
   return { title, topicParts, fileParts, levelName };
 }
 
@@ -420,13 +465,20 @@ export async function assemble(search, picked, o, { onProgress = () => {}, onWar
   // what a paper's questions are about, printed before them: a case study or sources printed in the paper
   // before question 1 (Business management from 2024), else the paper's separate case study / source booklet
   const inserts = new Map(); // paper slug -> {name, regions}
+  let table = null; // a periodic table, from the first paper that prints one
   if (!acq) {
     for (const pp of used) {
       const first = Math.min(...(lib.extracted(pp.slug)?.questions || []).map((q) => q.regions[0]?.page ?? Infinity));
       if (!(first > 1 && first < Infinity)) continue;
       const pg = pagesOf(files.get(pp.slug));
       const regs = contentRegions(pg, { fromPage: 1 }).filter((r) => r.page < first);
-      if (regs.reduce((n, r) => n + pg.textIn(r.page, r.y0, r.y1).length, 0) < 600) continue;
+      const before = regs.map((r) => pg.textIn(r.page, r.y0, r.y1)).join("\n");
+      if (before.length < 600) continue;
+      // Chemistry: the periodic table printed before question 1 is needed once, after all the questions
+      if (isPeriodicTable(before)) {
+        table ||= regs.map((r) => ({ ...r, file: files.get(pp.slug) }));
+        continue;
+      }
       inserts.set(pp.slug, { name: pp.texts ? "case study" : "source material", regions: regs.map((r) => ({ ...r, file: files.get(pp.slug) })) });
     }
     const booklets = used.filter((pp) => pp.texts && !inserts.has(pp.slug));
@@ -479,8 +531,10 @@ export async function assemble(search, picked, o, { onProgress = () => {}, onWar
       source: q.paper,
       question: q,
     };
-    list.push(space !== "none" && !acq ? withParts(item, pagesOf(file), o.spacePer) : item);
+    const parted = space !== "none" && !acq ? withParts(item, pagesOf(file), o.spacePer) : item;
+    list.push(acq ? parted : compactItem(parted, pagesOf));
   }
+  if (table) list.push({ insert: true, label: "Periodic table", marks: null, mcq: false, lined: true, lines: 0, regions: table, answer: [], answerHeader: null, source: null });
   tick();
   // question numbers (booklets are not numbered); a booklet says which questions it is for
   let num = 0;

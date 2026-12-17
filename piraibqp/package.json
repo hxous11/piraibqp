@@ -1,6 +1,6 @@
 {
   "name": "piraibqp",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Build IB practice papers from real past-paper questions: pick subject, level and syllabus topics; get a printable PDF with the matching markscheme.",
   "keywords": [
     "ib",

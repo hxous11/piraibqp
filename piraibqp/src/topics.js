@@ -121,7 +121,8 @@ const CURATED = {
     topics: { A: "Option A · Optimizing physiological performance", B: "Option B · Psychology of sports", C: "Option C · Physical activity and health", D: "Option D · Nutrition for sports, exercise and health" },
   },
   "computer science": {
-    topics: { A: "Option A · Databases", B: "Option B · Modelling and simulation", C: "Option C · Web science", D: "Option D · Object-oriented programming" },
+    // in paper titles: "Networks" rather than "Theme A2"
+    titles: { A1: "Computer fundamentals", A2: "Networks", A3: "Databases", A4: "Machine learning", B1: "Computational thinking", B2: "Programming", B3: "OOP", B4: "ADTs" },
   },
 };
 
@@ -168,7 +169,7 @@ export function topicGroups(subjectName, syllabus, hlOk = true) {
     const name = cur.topics?.[th.key] || (guideName ? `${th.key} · ${guideName}` : th.key);
     const short = cur.shorts?.[th.key] || shortCode(th.key);
     // in titles: "Number & Algebra", "Option A", "Theme A", "Structure 1"
-    const title = cur.topics?.[th.key] ? cur.topics[th.key].replace(/ · .*/, "") : th.key.length <= 2 ? `Theme ${th.key}` : th.key;
+    const title = cur.titles?.[th.key] || (cur.topics?.[th.key] ? cur.topics[th.key].replace(/ · .*/, "") : th.key.length <= 2 ? `Theme ${th.key}` : th.key);
     groups.push({ key: th.key, name, title, short, subs });
   }
   return groups;

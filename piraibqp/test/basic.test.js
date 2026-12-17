@@ -403,3 +403,32 @@ test("swap: another question for the same place, same paper type and subtopic", 
   assert.equal(alt.id, "b", "same subtopic, closest marks, not used in the last 14 days");
   assert.equal(s.alternative(s.qs[3], [s.qs[3], ...s.qs.filter((x) => x.topics[0] === "A1")]), null);
 });
+
+test("levels: HL is the whole course (HL and SL papers), SL is SL only", async () => {
+  const { searchLevels } = await import("../src/core.js");
+  assert.deepEqual(searchLevels({ levels: ["HL", "SL"] }, "HL"), ["HL", "SL"]);
+  assert.deepEqual(searchLevels({ levels: ["HL", "SL"] }, "SL"), ["SL"]);
+  assert.deepEqual(searchLevels({ levels: ["HL"] }, "SL"), ["HL"], "a subject with only HL papers");
+  assert.deepEqual(searchLevels({ levels: [] }, "HL"), ["HL", "SL"]);
+});
+
+test("compact: empty bands are not copied, text and diagrams stay whole", async () => {
+  const { pieces, isPeriodicTable } = await import("../src/core.js");
+  // printed: 100-160 (text, lines 12 pt apart), 300-340 (diagram); nothing between
+  const pages = { bands: () => [[100, 112], [116, 128], [132, 160], [300, 340]] };
+  const got = pieces(pages, { page: 0, y0: 90, y1: 400, file: "x" });
+  assert.deepEqual(got.map((r) => [r.y0, r.y1]), [[97, 163], [297, 343]]);
+  assert.equal(got[0].file, "x");
+  assert.deepEqual(pieces({ bands: () => [] }, { page: 0, y0: 0, y1: 10 }).length, 1);
+  assert.ok(isPeriodicTable("The Periodic Table\n1 H 1.01"));
+  assert.ok(!isPeriodicTable("1. Which element is a halogen? A. Na B. Cl C. Ar D. Mg"));
+});
+
+test("computer science: the 2027 guide's topics", async () => {
+  const { builtInGuide } = await import("../src/guides.js");
+  const g = builtInGuide("Computer Science");
+  assert.deepEqual(g.themes.map((t) => t.key), ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"]);
+  assert.equal(g.themes.flatMap((t) => t.subs).length, 25);
+  assert.deepEqual(g.themes.flatMap((t) => t.subs).filter((s) => s.hl).map((s) => s.code), ["A1.4", "A3.4", "A4.2", "A4.3", "B3.2", "B4.1"]);
+  assert.ok(g.themes.every((t) => t.subs.every((s) => s.text.length > 100)));
+});

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as p from "@clack/prompts";
-import { addWritingSpace, assemble, clearAllCaches, describe, MAX_MARKS, marksOf, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, topicGroups, wantFor } from "./core.js";
+import { addWritingSpace, assemble, clearAllCaches, describe, MAX_MARKS, marksOf, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, searchLevels, topicGroups, wantFor } from "./core.js";
 import { Library, sessionYear } from "./library.js";
 import { CACHE_LIMITS, dataDir, PKG_DIR, readJSON, saveSettings, settings } from "./paths.js";
 import { BASE, FALLBACK, SiteError } from "./site.js";
@@ -286,9 +286,8 @@ async function flow() {
       level = ask(await p.select({
         message: "Level",
         options: [
-          { value: ["HL"], label: "HL" },
-          { value: ["SL"], label: "SL" },
-          { value: ["HL", "SL"], label: "SL + HL" },
+          { value: searchLevels(info, "HL"), label: "HL", hint: "the whole course: HL and SL questions" },
+          { value: ["SL"], label: "SL", hint: "SL content only" },
         ],
         initialValue: undefined,
       }));
@@ -398,7 +397,7 @@ async function flow() {
     bar.stop(`Found ${qs.length} matching ${acq ? "items" : "questions"} (${found} marks) in ${search.used.length} papers from ${years.size} year${years.size === 1 ? "" : "s"}`);
     if (search.failed.length) p.log.warn(`${search.failed.length} PDF${search.failed.length > 1 ? "s" : ""} could not be read and were skipped (${search.failed[0].title}: ${search.failed[0].error})`);
     if (!qs.length) {
-      outro(acq ? "Nothing matched. Try both skills or both levels." : "No questions matched. Try more topics or both levels.");
+      outro(acq ? "Nothing matched. Try both skills, or HL." : "No questions matched. Try more topics, or HL.");
       return;
     }
     if (found < marks) p.log.warn(`Only ${found} marks of ${acq ? "items" : "questions"} match, so the paper is shorter than ${marks}.`);

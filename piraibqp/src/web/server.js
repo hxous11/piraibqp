@@ -14,8 +14,9 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { addWritingSpace, assemble, clearAllCaches, describe, MAX_MARKS, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, topicGroups, wantFor } from "../core.js";
+import { addWritingSpace, assemble, clearAllCaches, describe, MAX_MARKS, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, searchLevels, topicGroups, wantFor } from "../core.js";
 import { Library } from "../library.js";
+import { outline, pageImage } from "./render.js";
 import { CACHE_LIMITS, PKG_DIR, readJSON, saveSettings, settings, sub, writeJSON } from "../paths.js";
 import { SiteError } from "../site.js";
 import { shortCode } from "../topics.js";
@@ -135,10 +136,9 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
   /** What the build screen needs: levels, paper types per level, topics with their subtopics. */
   function subjectView(info) {
     const byLevel = {};
-    for (const lv of [["HL"], ["SL"], ["HL", "SL"]]) {
-      if (info.levels.length && !lv.every((l) => info.levels.includes(l))) continue;
-      byLevel[lv.join("+")] = paperTypes(papersFor(lib, info, info.levels.length ? lv : ["HL", "SL"]));
-    }
+    // HL: the whole course (HL and SL papers); SL: SL papers only
+    if (!info.levels.length) byLevel["HL+SL"] = paperTypes(papersFor(lib, info, ["HL", "SL"]));
+    for (const lv of info.levels) byLevel[lv] = paperTypes(papersFor(lib, info, searchLevels(info, lv)));
     const groups = info.acq ? [] : topicGroups(info.subject.name, info.syllabus, true).map((g) => ({
       key: g.key, name: g.name.replace(/^\S+ · /, ""), code: g.name.includes(" · ") ? g.name.split(" · ")[0] : g.key.length <= 3 ? g.key : "",
       subs: g.subs.map((s) => ({ id: s.codes.join("+"), name: s.name, code: s.curated ? "" : shortCode(s.codes[0]), hl: s.hl })),
@@ -165,8 +165,8 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
   async function prepare(req) {
     const info = await subjectInfo(req.subject);
     lib.useTags(info.subject, info.syllabus);
-    const level = info.levels.length ? req.level.filter((l) => info.levels.includes(l)) : ["HL", "SL"];
-    if (!level.length) throw new HttpError(400, `${info.subject.name} has no ${req.level.join("/")} papers`);
+    // the request names HL (the whole course) or SL; older requests may name both, which is HL
+    const level = searchLevels(info, req.level.includes("HL") ? "HL" : "SL");
     const all = paperTypes(papersFor(lib, info, level)).map((t) => t.value);
     const types = req.types?.length && req.types.length < all.length ? req.types.filter((t) => all.includes(t)) : null;
     const search = new Search(lib, info, level, types?.length ? types : null);
@@ -212,7 +212,7 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
         search.onProgress = null;
         lib.saveTags();
         if (search.failed.length) j.warnings.push(`${search.failed.length} PDF${search.failed.length > 1 ? "s" : ""} could not be read and were skipped.`);
-        if (!search.qs.length) throw new Error(info.acq ? "Nothing matched. Try both skills or both levels." : "No questions matched. Try more topics, more paper types or both levels.");
+        if (!search.qs.length) throw new Error(info.acq ? "Nothing matched. Try both skills, or HL." : "No questions matched. Try more topics, more paper types, or HL.");
         const { picked, found, repeats } = search.pick(j.request.marks);
         if (found < j.request.marks) j.warnings.push(`Only ${found} marks of questions match, so the paper is shorter than ${j.request.marks}.`);
         if (repeats) j.warnings.push(`${repeats} question${repeats > 1 ? "s were" : " was"} also in a paper from the last 14 days: there were not enough new ones.`);
@@ -370,6 +370,16 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
         if (j.status !== "done") throw new HttpError(409, "The paper is not ready yet");
         const { num } = await json(req);
         return send(res, 200, await swap(j, Number(num)));
+      }
+      // the reader: page sizes, then each page as an image
+      if ((c === "pages" || c === "page") && m === "GET") {
+        const f = (j.outs || [])[Number(url.searchParams.get("i") || 0)];
+        if (!f || !fs.existsSync(f)) throw new HttpError(404, "The PDF is no longer in its folder");
+        if (c === "pages") return send(res, 200, outline(f));
+        const png = pageImage(f, Number(url.searchParams.get("n")), url.searchParams.get("w"));
+        if (!png) throw new HttpError(404, "No such page");
+        res.writeHead(200, { "Content-Type": "image/png", "Content-Length": png.length, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" });
+        return res.end(png);
       }
       if (c === "file" && m === "GET") {
         const f = (j.outs || [])[Number(url.searchParams.get("i") || 0)];

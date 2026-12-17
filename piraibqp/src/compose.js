@@ -8,6 +8,7 @@ const PORTRAIT = [595.28, 841.89];
 const LANDSCAPE = [841.89, 595.28];
 const M = 36;
 const CAP_H = 12;
+const KEEP = 260; // questions up to this tall (points) are not split over two pages
 const LINK = rgb(0.1, 0.3, 0.75);
 const GRAY = rgb(0.45, 0.45, 0.45);
 
@@ -203,8 +204,13 @@ async function questions(out, items, o, src, fonts) {
       continue;
     }
     const cap = o.captions === false ? 0 : CAP_H;
-    const h0 = await flow.heightOf(it.regions[0]);
-    if (!(flow.page && flow.bottom - flow.y - cap >= 0.85 * h0)) flow.ensure(cap + h0);
+    // a short question is kept whole (a new page if it does not fit); a long one starts where it is if its
+    // first lines and their diagram fit, and carries on over the page between its pieces
+    const hs = [];
+    for (const r of it.regions) hs.push(await flow.heightOf(r));
+    const whole = hs.reduce((a, b) => a + b + 4, 0);
+    const need = whole <= KEEP ? whole : Math.max(hs[0], Math.min(whole, 120));
+    if (!(flow.page && flow.bottom - flow.y - cap >= (whole <= KEEP ? need : 0.85 * need))) flow.ensure(cap + need);
     if (cap) flow.caption(`Q${it.num ?? n + 1}  ·  ${it.label}${marksText(it.marks)}`);
     // it.breaks: Map(region index -> marks) to put lines after each part instead of after the whole question
     const perPart = spaceOn(it, o) && it.breaks?.size > 1;

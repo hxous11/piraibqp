@@ -12,7 +12,7 @@ itself, from your computer only: nothing is hosted anywhere. The step-by-step te
 ```
 ┌   piraibqp
 ◇  Subject      Biology
-◇  Level        SL + HL
+◇  Level        HL
 ◇  Topics       A  Unity and diversity
 ◇  How many marks?      30
 ◇  Built 16 questions · 30 marks          → BIO HL A 30m 12-12.pdf
@@ -76,10 +76,11 @@ Library → Settings) to stop it.
 - **Build**: the sentence *A 30-mark Biology paper, HL, from all paper types, on 10 subtopics.* Click a word to
   change it: marks (and minutes), subject, level, paper types (with their years and number of papers), and topics.
   Topics have a theme list (a box selects or clears a whole theme) next to its subtopics, and a search box that
-  finds subtopics in every theme ("enzymes", "C1"). HL-only subtopics are hidden for SL. Language acquisition
+  finds subtopics in every theme ("enzymes", "C1"). Level is HL (the whole course: HL and SL papers, every
+  subtopic) or SL (SL papers and SL subtopics only). Language acquisition
   subjects choose reading and/or writing instead.
-- **Your paper**: a progress line while papers are read, then the paper itself in your browser's PDF viewer (beside
-  the details on a wide window, below them on a narrower one), **Download PDF** (and the separate answer key, if
+- **Your paper**: a progress line while papers are read, then the paper itself in piraibqp's own reader (beside
+  the details on a wide window, below them on a narrower one or a phone: page count, zoom, download), **Download PDF** (and the separate answer key, if
   set), the list of questions with their source, and **Swap** on each: it puts in another question on the same
   subtopic from the same paper type (one not used in the last 14 days when there is one) and rebuilds the PDF.
 - **Library**: every paper you built (open it again, or **Again** to load its settings), **Writing space** (drop
@@ -109,8 +110,8 @@ Type to filter, `↑↓` to move, `space` to select, `enter` to confirm, `?` (on
 ### Build a practice paper
 1. **Subject**: start typing. English-language subjects, plus the language acquisition courses (Language B and
    ab initio, see below).
-2. **Level**: HL, SL or SL + HL (HL-only subtopics are hidden for SL; duplicate SL/HL questions are dropped). Asked
-   only when the subject has both levels.
+2. **Level**: HL or SL. HL is the whole course: questions from HL and SL papers on every subtopic (a question printed
+   in both is used once). SL uses SL papers only and hides HL-only subtopics. Asked only when the subject has both.
 3. **Paper types**: all of them (preselected) or just some, e.g. only Paper 2. Each shows the years it covers, how
    many papers there are, and whether it comes with a case study or resource booklet. Asked when the subject has
    more than one paper type (language acquisition courses choose reading/writing instead).
@@ -223,7 +224,12 @@ papers are never deleted.
   each build as a job file in `data/web/jobs/`, the build form in `data/web/draft.json` and the link key in
   `data/web/token`.
 - **Composer** (`src/compose.js`): pdf-lib places the crops on A4 with captions, optional writing space, then the key and
-  the sources page (with link annotations).
+  the sources page (with link annotations). Empty bands inside a question (room left for working, half-empty pages)
+  are not copied: each crop is cut where nothing is printed for 20 pt or more, and the pieces are packed one after
+  another; questions up to 260 pt tall are kept on one page. A periodic table printed before question 1 (Chemistry
+  paper 1) is printed once, after the last question.
+- **Computer science** uses the 2027 guide's topics (A1–A4, B1–B4), written out in `src/guides.js` from the guide's
+  learning outcomes; older questions are matched to them by their wording.
 
 Data lives in the install folder's `data/` folder (or `PIRAIBQP_HOME`, or your OS app-data folder if that is not writable).
 

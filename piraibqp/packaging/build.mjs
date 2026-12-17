@@ -131,8 +131,9 @@ HOW TO USE
   press ctrl+c there (or Library > Settings > Stop piraibqp) to stop it.
     Build    the paper is one sentence: "A 30-mark Biology paper, HL, from all paper
              types, on unity and diversity." Click a word to change it (marks, subject,
-             level, paper types, topics and subtopics), then Build paper: the paper
-             shows in the page; Download PDF saves it.
+             level (HL: the whole course; SL: SL only), paper types, topics and
+             subtopics), then Build paper: the paper shows in the page; Download
+             PDF saves it.
              Swap replaces a question with another on the same subtopic.
     Library  your papers, Writing space (drop PDFs to add answer lines: 2 per mark)
              and Settings.

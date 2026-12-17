@@ -83,6 +83,28 @@ export class Pages {
     return info;
   }
 
+  /**
+   * Where something is printed between y0 and y1: [[top, bottom], ...] from top to bottom, from text lines,
+   * images and drawings (not the page-edge hatching some papers have in the margins), merged when they touch.
+   */
+  bands(i, y0, y1) {
+    const info = this.rectsOf(i);
+    const spans = [];
+    for (const b of info.blocks)
+      for (const l of b.lines) if (l.y1 > y0 && l.y0 < y1 && l.text.trim()) spans.push([Math.max(y0, l.y0), Math.min(y1, l.y1)]);
+    for (const b of info.blocks) if (b.img && b.y1 > y0 && b.y0 < y1) spans.push([Math.max(y0, b.y0), Math.min(y1, b.y1)]);
+    for (const [x0, a, x1, d] of info.rects)
+      if (d > y0 && a < y1 && x1 - x0 > 2 && x0 > 8 && x1 < info.w - 8 && d - a < 0.9 * info.h) spans.push([Math.max(y0, a), Math.min(y1, d)]);
+    spans.sort((p, q) => p[0] - q[0]);
+    const out = [];
+    for (const [a, d] of spans) {
+      const last = out.at(-1);
+      if (last && a <= last[1] + 0.5) last[1] = Math.max(last[1], d);
+      else out.push([a, d]);
+    }
+    return out;
+  }
+
   /** Text of the lines whose middle lies in [y0, y1]. */
   textIn(i, y0, y1) {
     const out = [];

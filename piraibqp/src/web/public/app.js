@@ -87,8 +87,10 @@ function render() {
   }
 }
 
-// the paper beside the page, in the browser's own PDF viewer. It lives outside #app so re-rendering the page
-// (progress, swaps) doesn't reload it; it reloads only when the paper itself changes.
+// the paper beside the page, in piraibqp's own reader: the pages as images, a page count, zoom, download.
+// It lives outside #app so re-rendering the page (progress, swaps) doesn't rebuild it; it is rebuilt only
+// when the paper itself changes.
+const reader = { key: null, zoom: 1, pages: [], base: "", v: "" };
 function syncViewer(route) {
   const box = document.getElementById("viewer");
   const j = route.startsWith("paper/") ? jobs[route.slice(6)] : null;
@@ -97,20 +99,73 @@ function syncViewer(route) {
   if (!f) {
     box.hidden = true;
     box.replaceChildren();
+    reader.key = null;
     return;
   }
   box.hidden = false;
   const key = `${j.id}:${j.questions.map((q) => q.id).join(",")}`;
-  if (box.dataset.key === key) return;
-  box.dataset.key = key;
-  const v = key.split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-  box.replaceChildren(h("iframe", { title: `${f.name}`, src: `/api/jobs/${j.id}/file?i=0&inline=1&v=${v}#navpanes=0&view=FitH` }));
+  if (reader.key === key) return;
+  reader.key = key;
+  reader.base = `/api/jobs/${j.id}`;
+  api(`jobs/${j.id}/pages?i=0`).then((o) => {
+    if (reader.key !== key) return;
+    Object.assign(reader, { pages: o.pages, v: o.v });
+    buildReader(box, f, j.id);
+  }).catch(() => box.replaceChildren(h("p", { class: "muted small reader-note" }, "The preview could not be shown. Download the PDF instead.")));
+}
+
+function buildReader(box, f, id) {
+  const count = h("span", { class: "count", "aria-live": "polite" }, `1 / ${reader.pages.length}`);
+  const pct = h("span", { class: "pct" }, "Fit");
+  const pages = h("div", { class: "rpages", tabindex: "0", "aria-label": `${f.name}, ${plural(reader.pages.length, "page")}` });
+  const imgs = reader.pages.map((p, n) => h("img", { alt: `Page ${n + 1}`, loading: n < 2 ? "eager" : "lazy", decoding: "async", width: p.w, height: p.h }));
+  pages.append(...imgs);
+  const draw = () => {
+    const fitW = pages.clientWidth - (pages.clientWidth < 500 ? 24 : 48);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    imgs.forEach((img, n) => {
+      img.style.width = `${Math.round(fitW * reader.zoom)}px`;
+      img.src = `${reader.base}/page?i=0&n=${n}&w=${Math.round(fitW * reader.zoom * dpr)}&v=${reader.v}`;
+    });
+    pct.textContent = reader.zoom === 1 ? "Fit" : `${Math.round(reader.zoom * 100)}%`;
+  };
+  const zoom = (by) => {
+    const mid = (pages.scrollTop + pages.clientHeight / 2) / pages.scrollHeight;
+    reader.zoom = Math.min(3, Math.max(0.5, Math.round((by ? reader.zoom + by : 1) * 4) / 4));
+    draw();
+    pages.scrollTop = mid * pages.scrollHeight - pages.clientHeight / 2;
+  };
+  pages.addEventListener("scroll", () => {
+    const mid = pages.scrollTop + pages.clientHeight / 3;
+    let n = 0;
+    while (n + 1 < imgs.length && imgs[n + 1].offsetTop <= mid) n++;
+    count.textContent = `${n + 1} / ${imgs.length}`;
+  }, { passive: true });
+  pages.addEventListener("keydown", (e) => {
+    if (e.key === "+" || e.key === "=") zoom(0.25);
+    else if (e.key === "-") zoom(-0.25);
+    else if (e.key === "0") zoom(0);
+  });
+  box.replaceChildren(h("div", { class: "reader" },
+    h("div", { class: "rbar" },
+      count,
+      h("span", { class: "zoom" },
+        h("button", { type: "button", "aria-label": "Zoom out", onClick: () => zoom(-0.25) }, "−"),
+        h("button", { type: "button", class: "pctb", "aria-label": "Fit to width", onClick: () => zoom(0) }, pct),
+        h("button", { type: "button", "aria-label": "Zoom in", onClick: () => zoom(0.25) }, "+")),
+      h("a", { href: `/api/jobs/${id}/file?i=0`, download: f.name }, "Download")),
+    pages));
+  draw();
+  let last = pages.clientWidth;
+  new ResizeObserver(() => {
+    if (Math.abs(pages.clientWidth - last) > 40) (last = pages.clientWidth), draw();
+  }).observe(pages);
 }
 
 // ---------- build: the sentence
 const view = () => S.views[S.form.subject];
-const levelKey = (v) => (!v || !v.levels.length ? "HL+SL" : v.levels.length === 1 ? v.levels[0] : S.form.level);
-const levelName = (k) => (k === "HL+SL" ? "SL and HL" : k);
+const levelKey = (v) => (!v || !v.levels.length ? "HL+SL" : v.levels.length === 1 ? v.levels[0] : S.form.level === "SL" ? "SL" : "HL");
+const levelName = (k) => k;
 const typesFor = (v) => (v ? v.types[levelKey(v)] || [] : []);
 const chosenTypes = (v) => {
   const all = typesFor(v).map((t) => t.value);
@@ -254,15 +309,16 @@ async function pickSubject(slug) {
 function levelPicker(v) {
   return h("div", { role: "radiogroup", "aria-label": "Level" },
     h("span", { class: "label" }, "Level"),
-    h("div", { class: "pills" }, ["HL", "SL", "HL+SL"].map((k) => h("button", {
-      type: "button", class: "pill", role: "radio", "aria-checked": String(S.form.level === k),
+    h("div", { class: "pills" }, ["HL", "SL"].map((k) => h("button", {
+      type: "button", class: "pill", role: "radio", "aria-checked": String(levelKey(v) === k),
       onClick: () => {
         S.form.level = k;
         saveDraft();
         S.open = typesFor(v).length > 1 ? "types" : v.groups.length ? "topics" : null;
         render();
       },
-    }, levelName(k)))));
+    }, levelName(k)))),
+    h("p", { class: "muted small hint" }, levelKey(v) === "SL" ? "SL papers and SL content only." : "The whole course: HL and SL papers, every subtopic."));
 }
 
 function typesPicker(v) {
@@ -473,7 +529,7 @@ async function swap(id, num) {
 function loadRequest(r) {
   if (!r) return;
   Object.assign(S.form, {
-    subject: r.subject, level: r.level?.length > 1 ? "HL+SL" : r.level?.[0] || "HL", types: r.types, topics: r.topics || [],
+    subject: r.subject, level: r.level?.includes("HL") || !r.level?.length ? "HL" : "SL", types: r.types, topics: r.topics || [],
     skills: r.skills?.length ? r.skills : ["reading"], marks: r.marks, minutes: r.minutes !== r.marks * 2 ? r.minutes : null,
   });
   S.open = null;
@@ -608,6 +664,7 @@ window.addEventListener("hashchange", () => {
     S.update = st.update;
     document.getElementById("version").textContent = `v${st.version}`;
     if (st.draft && typeof st.draft === "object") Object.assign(S.form, st.draft);
+    if (S.form.level !== "SL") S.form.level = "HL"; // "HL+SL" was a choice before 0.8: HL now covers it
   } catch {}
   render();
   try {
