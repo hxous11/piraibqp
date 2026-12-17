@@ -4,6 +4,10 @@ Build IB practice papers from **real past-paper questions**: pick a subject, lev
 want, and get a printable PDF of the original questions (copied unchanged) with the matching markscheme as an answer
 key. It can also add exam-style writing space to PDFs you already have.
 
+Since 0.7.0 it opens in your web browser: a page served by piraibqp from your own computer (nothing is hosted
+online), where the paper is one sentence you click to change, and the finished PDF shows right in the page. The
+terminal version is still there with `piraibqp --cli`.
+
 The app lives in [`piraibqp/`](piraibqp/). See [piraibqp/README.md](piraibqp/README.md) for how to use it and how it
 works.
 
@@ -32,7 +36,7 @@ certificate. Your computer may warn you the first time. This is expected; here i
 1. Double-click the `.pkg` once and close the warning (click **Done** or **OK**, not *Move to Trash*).
 2. Open **System Settings → Privacy & Security**, scroll down to **Security**.
 3. Next to *"piraibqp-….pkg" was blocked*, click **Open Anyway**, enter your password, then **Open**.
-4. The installer starts. Then open **Terminal** and type `piraibqp`.
+4. The installer starts. Then open **Terminal** and type `piraibqp`: it opens in your browser.
 
 Or, in Terminal, install it directly (this skips the warning):
 ```bash

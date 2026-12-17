@@ -1,20 +1,20 @@
 # piraibqp
 
-Build IB practice papers from **real past-paper questions**, in a few keystrokes, or add exam-style writing
-space to PDFs you already have:
+Build IB practice papers from **real past-paper questions** in your browser, or add exam-style writing space to
+PDFs you already have. Start `piraibqp` and a page opens where the whole paper is one sentence:
+
+> A **30**-mark **Biology** paper, **HL**, from **all paper types**, on **unity and diversity**.
+
+Click any underlined word to change it, press **Build paper**, and download the PDF. The page is served by piraibqp
+itself, from your computer only: nothing is hosted anywhere. The step-by-step terminal version is still there
+(`piraibqp --cli`):
 
 ```
 ┌   piraibqp
-│  Hello! Build a practice paper from real IB past-paper questions, or add writing space to your own PDFs.
-◇  What would you like to do?   Build a practice paper
 ◇  Subject      Biology
 ◇  Level        SL + HL
 ◇  Topics       A  Unity and diversity
-◇  Subtopics    All subtopics of A
 ◇  How many marks?      30
-◇  Duration in minutes  60
-◇  Save to folder       ~/Documents/IB practice papers
-◇  Found 20 matching questions (69 marks)
 ◇  Built 16 questions · 30 marks          → BIO HL A 30m 12-12.pdf
 └  Good luck!
 ```
@@ -37,7 +37,7 @@ It brings its own runtime: no Node.js or anything else needed.
 **npm**: the `piraibqp` package on npm is no longer updated (it stays at 0.5.0). If you installed it that way,
 switch to an installer and remove the npm copy with `npm uninstall -g piraibqp`.
 
-No browser is needed: piraibqp reads the site over plain HTTPS. (Versions up to 0.4 used a headless Chrome; 0.5
+piraibqp reads the site over plain HTTPS; the browser is only used to show piraibqp's own page. (Versions up to 0.4 used a headless Chrome; 0.5
 deletes the copy they downloaded.)
 
 ### Updates
@@ -68,6 +68,33 @@ Each installs a `piraibqp` folder with a `README.txt` on how to use it. Maintain
 only now and then, for new users. Installed copies can only see releases if the repository is public.
 
 ## Use
+Run `piraibqp` (or open it from the Start menu / *Open piraibqp.command*). It prints a link and opens it in your
+browser; keep its window open while you use it, and press `Ctrl+C` there (or **Stop piraibqp** in the page's
+Library → Settings) to stop it.
+
+### In the browser
+- **Build**: the sentence *A 30-mark Biology paper, HL, from all paper types, on 10 subtopics.* Click a word to
+  change it: marks (and minutes), subject, level, paper types (with their years and number of papers), and topics.
+  Topics have a theme list (a box selects or clears a whole theme) next to its subtopics, and a search box that
+  finds subtopics in every theme ("enzymes", "C1"). HL-only subtopics are hidden for SL. Language acquisition
+  subjects choose reading and/or writing instead.
+- **Your paper**: a progress line while papers are read, then the paper itself in your browser's PDF viewer (beside
+  the details on a wide window, below them on a narrower one), **Download PDF** (and the separate answer key, if
+  set), the list of questions with their source, and **Swap** on each: it puts in another question on the same
+  subtopic from the same paper type (one not used in the last 14 days when there is one) and rebuilds the PDF.
+- **Library**: every paper you built (open it again, or **Again** to load its settings), **Writing space** (drop
+  PDFs to get a copy with answer lines, saved in `<papers folder>/Writing space`), and **Settings** (click a row to
+  change it), Check for updates, Clear cache.
+
+The form, the papers and their state are kept between runs: a build that was running when piraibqp was stopped
+shows as *stopped* and can be resumed (papers already downloaded are reused), and finished papers can still be
+downloaded and have questions swapped.
+
+Options: `piraibqp --port 5000` (default 4747, or `PIRAIBQP_PORT`), `--no-open` (don't open the browser). If
+piraibqp is already running, starting it again just opens the page. The link carries a key (kept in the data
+folder) so other programs and websites cannot use the page; the server only answers on 127.0.0.1.
+
+### In the terminal (`piraibqp --cli`)
 Type to filter, `↑↓` to move, `space` to select, `enter` to confirm, `?` (on the first menu) for settings,
 `ctrl+c` to quit. The first menu offers:
 
@@ -191,6 +218,10 @@ papers are never deleted.
   Works for the current Biology, Chemistry, Physics and Maths guides. **Business management**'s guide PDF has unreadable
   text (its fonts encode letters wrongly), so its units and subtopics are written out in `src/guides.js` from the
   guide (first assessment 2024). For other guides it cannot read, the topic step is skipped.
+- **Pipeline** (`src/core.js`): open a subject, search papers, pick by marks, assemble; shared by the terminal flow
+  (`src/cli.js`) and the web app (`src/web/server.js`, page in `src/web/public/`, no framework). The web app keeps
+  each build as a job file in `data/web/jobs/`, the build form in `data/web/draft.json` and the link key in
+  `data/web/token`.
 - **Composer** (`src/compose.js`): pdf-lib places the crops on A4 with captions, optional writing space, then the key and
   the sources page (with link annotations).
 

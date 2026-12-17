@@ -126,17 +126,20 @@ ${os === "mac" ? `  Double-click "Open piraibqp.command" in this folder.
   a folder on your PATH:  ln -s "$PWD/piraibqp" ~/.local/bin/piraibqp)`}
 
 HOW TO USE
-  The first menu asks what you want to do:
-    Build a practice paper     subject > level (SL/HL) > topics/subtopics > how many
-                               marks > duration (2 min per mark, editable) > folder
-                               (Language B / ab initio: reading or writing instead of topics)
-    Add writing space to PDFs  drag PDF files or a folder into the window, press enter;
-                               each question gets a box of dotted lines (2 per mark),
-                               saved as "<name> (lines).pdf" next to the original
-  Keys: type to filter, arrows to move, space to select, enter to confirm,
-        ? on the first menu for settings, ctrl+c to quit.
+  piraibqp opens a page in your browser (served from this computer only) and shows
+  its link in the window it starts in: keep that window open while you use it, and
+  press ctrl+c there (or Library > Settings > Stop piraibqp) to stop it.
+    Build    the paper is one sentence: "A 30-mark Biology paper, HL, from all paper
+             types, on unity and diversity." Click a word to change it (marks, subject,
+             level, paper types, topics and subtopics), then Build paper: the paper
+             shows in the page; Download PDF saves it.
+             Swap replaces a question with another on the same subtopic.
+    Library  your papers, Writing space (drop PDFs to add answer lines: 2 per mark)
+             and Settings.
+  Your papers, settings and unfinished builds are kept when piraibqp is closed.
+  The terminal version:  piraibqp --cli
 
-SETTINGS (press ? on the first menu)
+SETTINGS (Library > Settings, or ? on the first menu of piraibqp --cli)
   Save papers to   default folder (Documents/IB practice papers)
   Writing space    after each part / after the whole question / off; 2 lines per mark
   Keep downloaded papers  up to 200 MB / 500 MB / 1 GB / 2 GB
@@ -145,7 +148,7 @@ SETTINGS (press ? on the first menu)
   Clear cache      delete downloaded PDFs and saved topic lists
 
 GOOD TO KNOW
-  - Needs an internet connection (no browser needed).
+  - Needs an internet connection and a web browser.
   - Questions come from every year the site has (often 2010 to now), but only the
     papers needed are downloaded. The first paper of a subject takes a minute or so
     (PDFs are downloaded once); later ones are quick. Questions used in the last 14 days are not repeated
@@ -154,7 +157,7 @@ GOOD TO KNOW
   - Updates: when it starts, piraibqp checks GitHub for a new version and offers to
     install it (your settings and cache are kept). Settings > Check for updates
     checks right away.
-  - Other commands: piraibqp refresh | cache [clear] | where | update | --help
+  - Other commands: piraibqp --cli | --port <n> | --no-open | refresh | cache [clear] | where | update | --help
 ${os === "mac" ? `
 UNINSTALL
   In Terminal:  piraibqp uninstall   (or Settings > Uninstall piraibqp)

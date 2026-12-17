@@ -358,3 +358,48 @@ test("booklets: a case study or resource booklet is paired with its paper; Engli
   const lit = lib.papers([e("English A Language and literature paper 1 HL")], ["HL"], { lit: true });
   assert.ok(lit[0].lit);
 });
+
+test("web: only this computer, only with the link's key, no cross-site changes", async () => {
+  const { startWeb } = await import("../src/web/server.js");
+  const web = await startWeb({ port: 0, open: false, log: () => {}, updates: false, signals: false });
+  try {
+    const base = `http://127.0.0.1:${web.server.address().port}`;
+    const key = new URL(web.link).searchParams.get("k");
+    assert.equal((await fetch(`${base}/api/ping`).then((r) => r.json())).app, "piraibqp");
+    assert.equal((await fetch(`${base}/api/state`)).status, 401, "no key, no access");
+    const login = await fetch(`${base}/?k=${key}`, { redirect: "manual" });
+    assert.equal(login.status, 302);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    assert.match(login.headers.get("set-cookie"), /HttpOnly; SameSite=Strict/);
+    const state = await fetch(`${base}/api/state`, { headers: { cookie } }).then((r) => r.json());
+    assert.ok(state.settings.outDir);
+    assert.equal((await fetch(`${base}/?k=wrong`, { redirect: "manual" })).status, 401);
+    // a change without the app's own header (what a form on another site would send) is refused
+    assert.equal((await fetch(`${base}/api/draft`, { method: "PUT", headers: { cookie }, body: "{}" })).status, 403);
+    assert.equal((await fetch(`${base}/api/draft`, { method: "PUT", headers: { cookie, "x-piraibqp": "1", origin: "http://evil.example" }, body: "{}" })).status, 403);
+    assert.equal((await fetch(`${base}/api/draft`, { method: "PUT", headers: { cookie, "x-piraibqp": "1" }, body: JSON.stringify({ marks: 40 }) })).status, 200);
+    assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } }).then((r) => r.json())).draft.marks, 40, "the form is kept");
+    // the page's files only, nothing outside its folder
+    assert.equal((await fetch(`${base}/app.js`, { headers: { cookie } })).status, 200);
+    assert.equal((await fetch(`${base}/..%2f..%2fpackage.json`, { headers: { cookie } })).status, 404);
+    // bad builds are refused before anything runs
+    const bad = await fetch(`${base}/api/jobs`, { method: "POST", headers: { cookie, "x-piraibqp": "1" }, body: JSON.stringify({ subject: "biology", marks: 999 }) });
+    assert.equal(bad.status, 400);
+  } finally {
+    web.server.close();
+  }
+});
+
+test("swap: another question for the same place, same paper type and subtopic", async () => {
+  const { Search } = await import("../src/core.js");
+  const paper = (n) => ({ slug: `p${n}`, session: "May 2024", meta: { paper: "2" } });
+  const q = (id, topic, marks, n = 1) => ({ id, topics: [topic], marks, mcq: false, paper: paper(n), share: { [topic]: 1 } });
+  const s = Object.create(Search.prototype);
+  Object.assign(s, { info: { acq: false }, chosen: new Set(["A1", "B1"]), recent: new Set(["c"]) });
+  s.laneOf = (x) => x.topics[0];
+  s.qs = [q("a", "A1", 4), q("b", "A1", 5), q("c", "A1", 4), q("d", "B1", 4), q("e", "A1", 9)];
+  const picked = [s.qs[0]];
+  const alt = s.alternative(s.qs[0], picked);
+  assert.equal(alt.id, "b", "same subtopic, closest marks, not used in the last 14 days");
+  assert.equal(s.alternative(s.qs[3], [s.qs[3], ...s.qs.filter((x) => x.topics[0] === "A1")]), null);
+});
