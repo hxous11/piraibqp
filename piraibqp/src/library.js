@@ -4,12 +4,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { buildModel, classifyQuestion, MODEL_VERSION } from "./classify.js";
+import { buildModel, classifyQuestion, MODEL_VERSION, TAG_VERSION } from "./classify.js";
 import { contentRegions, findSections, linesForWords } from "./extract/language.js";
 import { builtInGuide } from "./guides.js";
 import { findAnswers } from "./extract/markscheme.js";
 import { metaFromTitle, pairKey } from "./extract/meta.js";
-import { findQuestions } from "./extract/paper.js";
+import { findQuestions, marksEach } from "./extract/paper.js";
 import { openPdf, Pages } from "./pdf.js";
 import { readJSON, settings, sub, writeJSON } from "./paths.js";
 import { SAFE_SLUG, Site } from "./site.js";
@@ -19,11 +19,17 @@ const DAY = 864e5;
 const TOPIC_DAYS = 30; // a subject's topics/subtopics (from its guide)
 const LIST_DAYS = 14; // a subject's list of papers (new sessions appear twice a year; "Clear cache" re-reads)
 const EXTRACT_VERSION = 3;
-const LANG_VERSION = 2;
+const MS_VERSION = 2; // markschemes only
+const LANG_VERSION = 2; // extra fields for language acquisition documents (sections, whole pages)
 // a reading text the IB removed from the published paper cannot be practised
-const REMOVED = /(removed|supprimé|eliminado|entfernt|rimosso|verwijderd)[^.]{0,40}(copyright|droits d.auteur|derechos de autor|urheberrecht|diritti d.autore|auteursrecht)/i; // extra fields for language acquisition documents (sections, whole pages)
+const REMOVED = /(removed|supprimé|eliminado|entfernt|rimosso|verwijderd)[^.]{0,40}(copyright|droits d.auteur|derechos de autor|urheberrecht|diritti d.autore|auteursrecht)/i;
+// the extract a question is about was removed from the published paper: it cannot be answered
+const NO_TEXT = /\b(texts?|extracts?|articles?|passages?)( has been| have been)? removed (for|due to) copyright/i;
 const INDEX_VERSION = 5;
 const LANGUAGE_COURSE = / (A Literature|A Language and Literature|A1|A2|B|ab initio)$/i;
+
+/** A written paper read before 0.8.2, with no marks beside its questions: "each question is worth..." was not looked for. */
+const noMarksRead = (x) => x.each === undefined && x.questions?.length > 0 && x.questions.length < 20 && x.questions.every((q) => !q.marks);
 
 const fileId = (slug) => {
   if (!SAFE_SLUG.test(slug) || slug.includes("..")) throw new Error(`Unexpected id: ${slug}`);
@@ -223,7 +229,7 @@ export class Library {
     let x = this.docs.get(slug);
     if (x === undefined) {
       x = readJSON(sub("index", "docs", `${fileId(slug)}.json`), null);
-      if (!x || x.v !== EXTRACT_VERSION) x = null;
+      if (!x || x.v !== EXTRACT_VERSION || (x.ms && x.msV !== MS_VERSION) || noMarksRead(x)) x = null;
       if (x) this.docs.set(slug, x);
     }
     return x && (!acq || x.lang === LANG_VERSION) ? x : null;
@@ -236,8 +242,11 @@ export class Library {
     const pages = new Pages(openPdf(bytes));
     const out = { v: EXTRACT_VERSION, slug: entry.slug, sha: crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 16) };
     out.sizes = Array.from({ length: pages.n }, (_, i) => [pages.get(i).w, pages.get(i).h]);
-    if (entry.meta.kind === "markscheme") out.ms = findAnswers(pages);
-    else out.questions = findQuestions(pages);
+    if (entry.meta.kind === "markscheme") Object.assign(out, { ms: findAnswers(pages), msV: MS_VERSION });
+    else {
+      out.questions = findQuestions(pages);
+      if (out.questions.length && out.questions.every((q) => !q.marks)) out.each = marksEach(pages);
+    }
     if (entry.acq) {
       // sections ("Text A"...) with their marks, and the whole content pages (writing tasks, criteria)
       out.lang = LANG_VERSION;
@@ -284,7 +293,7 @@ export class Library {
   useTags(subject, syllabus) {
     this.saveTags();
     const file = sub("index", "tags", `${fileId(subject.slug)}.json`);
-    const key = syllabus ? `${MODEL_VERSION}|${syllabus.synced}|${syllabus.guide}` : null;
+    const key = syllabus ? `${TAG_VERSION}|${syllabus.synced}|${syllabus.guide}` : null;
     const saved = readJSON(file, null);
     this.tags = { file, key, map: new Map(saved?.key === key && key ? Object.entries(saved.tags || {}) : []), dirty: false };
   }
@@ -315,14 +324,15 @@ export class Library {
       const x = this.extracted(p.slug);
       if (!x) continue;
       const ms = p.ms ? this.extracted(p.ms.slug)?.ms : null;
-      const mcq = /^1A?$/.test(p.meta.paper || "") && x.questions.length >= 20 && x.questions.every((q) => !q.marks);
+      const mcq = /^1A?$/.test(p.meta.paper || "") && x.questions.length >= 20 && x.questions.every((q) => !q.marks) && !x.each;
       for (const q of x.questions) {
         // English A: a text to analyse (paper 1) or an essay question (paper 2), no marks printed; texts the IB
         // removed from the published paper cannot be analysed
         if (p.lit && /removed for copyright reasons/i.test(q.text) && q.text.replace(/removed for copyright reasons/gi, "").replace(/\s+/g, " ").length < 400) continue;
+        if (!p.lit && NO_TEXT.test(q.text)) continue;
         const answer = ms ? (ms.cells?.[q.label] ? [{ ...ms.cells[q.label], cell: true }] : ms.rows?.[q.label] || []) : [];
         const id = `${p.slug}#${q.label}`;
-        const marks = q.marks ?? (mcq ? 1 : p.lit ? (p.meta.paper === "1" ? 20 : 30) : null);
+        const marks = q.marks ?? (mcq ? 1 : p.lit ? (p.meta.paper === "1" ? 20 : 30) : x.each || null);
         const tags = this.tagsOf(id, syllabus, q.text, marks, p.meta.level === "SL" ? slCodes : null);
         out.push({
           id,

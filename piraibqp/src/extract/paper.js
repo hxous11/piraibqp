@@ -22,6 +22,11 @@ export function isBlankPage(blocks) {
   return body.length > 0 && body.length <= 12 && text.length < 400 && BLANK.test(text);
 }
 
+/** Where a page's content starts: below HEADER_Y, and below a page number or paper code that reaches past it. */
+const CODE_LINE = /^\s*([–-]\s*\d+\s*[–-]|[MN]\d\d\/\d\/\S+|\d{4}\s*[–-]\s*\d{4}[A-Z]?)\s*$/;
+const belowHeader = (blocks) =>
+  Math.max(HEADER_Y, ...blocks.flatMap((b) => b.lines || []).filter((l) => l.y0 < HEADER_Y + 14 && l.y1 > HEADER_Y && CODE_LINE.test(l.text)).map((l) => l.y1 + 1));
+
 const hasText = (blocks) => blocks.some((b) => b.img || WORDS.test(b.text.replace(/[\x00-\x1f�]/g, " ")));
 const isMarker = (b) => !b.img && MARKER.test(b.text) && b.text.length <= 90;
 
@@ -29,11 +34,14 @@ const isMarker = (b) => !b.img && MARKER.test(b.text) && b.text.length <= 90;
  * fromPage: skip front matter (markschemes start with numbered examiner instructions).
  * loose: any PDF, not only IB papers: lines instead of text blocks, numbers anywhere in the left column
  * (the leftmost numbers on the page), "1)" / "Q1" too, and only a thin page margin treated as header/footer.
+ * byLine: an IB document whose PDF joins a question number to the text above it (Economics markschemes), so
+ * lines are read instead of blocks, and the questions are the run of numbers that covers most pages: numbered
+ * notes for examiners before question 1 are all on one page.
  */
-export function findQuestions(pages, { fromPage = 0, loose = false } = {}) {
+export function findQuestions(pages, { fromPage = 0, loose = false, byLine = false } = {}) {
   const starts = []; // [page, y, label]
   const stops = []; // section headers / end of paper
-  const blocksOf = (p) => (loose
+  const blocksOf = (p) => (loose || byLine
     ? pages.get(p).blocks.flatMap((b) => (b.img ? [b] : b.lines.map((l) => ({ ...l, text: l.text.trim(), img: false, lines: [l] }))))
     : pages.get(p).blocks);
   const headerY = (p) => (loose ? 18 : HEADER_Y);
@@ -55,12 +63,17 @@ export function findQuestions(pages, { fromPage = 0, loose = false } = {}) {
       // the next number in sequence; allow one gap (a scanned copy can lose a number to OCR)
       const n = startOf(b.text);
       const inMargin = loose ? b.x0 <= col + 12 : b.x0 < 62;
+      if (byLine) {
+        if (n && inMargin) starts.push([p, b.y0, String(n)]);
+        continue;
+      }
       if (n && inMargin && (n === expected || (n === expected + 1 && starts.length))) {
         starts.push([p, b.y0, String(n)]);
         expected = n + 1;
       } else if (SECTION.test(b.text) && b.text.length < 60 && starts.length) stops.push([p, b.y0]);
     }
   }
+  if (byLine) starts.splice(0, starts.length, ...longestRun(starts));
   if (starts.length)
     for (let p = 0; p < pages.n; p++) {
       const ref = blocksOf(p).find((b) => !b.img && REFS.test(b.text) && b.y0 > 60);
@@ -81,7 +94,7 @@ export function findQuestions(pages, { fromPage = 0, loose = false } = {}) {
       if (p !== p0 && isBlankPage(blocks)) continue;
       // loose documents are often single-spaced lists: cut exactly at line edges so neighbours do not show
       const pad = loose ? 0.5 : 3;
-      let top = p === p0 ? y0 - pad : headerY(p);
+      let top = p === p0 ? y0 - pad : loose ? headerY(p) : belowHeader(pages.get(p).blocks);
       let limit = footerY(p);
       if (end && p === end[0]) limit = end[1] - pad;
       for (const b of blocks) {
@@ -117,6 +130,28 @@ export function findQuestions(pages, { fromPage = 0, loose = false } = {}) {
     if (pre.length) questions.preface = pre;
   }
   return questions;
+}
+
+/** Of the runs 1, 2, 3... among these [page, y, number], the one that starts on most pages (the later one if equal). */
+function longestRun(marks) {
+  let best = [];
+  marks.forEach(([, , n], i) => {
+    if (n !== "1") return;
+    const run = [marks[i]];
+    for (const m of marks.slice(i + 1)) if (Number(m[2]) === run.length + 1) run.push(m);
+    if (startPages(run) >= startPages(best)) best = run;
+  });
+  return best;
+}
+const startPages = (run) => new Set(run.map((r) => r[0])).size;
+
+/** "Each question is worth [10 marks]." on the first pages of a paper that prints no marks beside its questions. */
+export function marksEach(pages) {
+  for (let p = 0; p < Math.min(pages.n, 3); p++) {
+    const m = pages.get(p).blocks.map((b) => b.text).join(" ").match(/each question (?:is worth|carries) \[?\s*(\d{1,2}) marks?/i);
+    if (m) return Number(m[1]);
+  }
+  return null;
 }
 
 function describe(pages, q) {

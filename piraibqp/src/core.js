@@ -103,6 +103,17 @@ export function pickByMarks(qs, target, laneOf = (q) => q.topics[0] || "?", fit 
   return out;
 }
 
+/**
+ * Long questions (Economics: 20 to 40 marks) can leave a paper well short of its target with none that fits the
+ * gap: then one more is added if going over brings the total closer than stopping short.
+ */
+function closer(qs, out, target) {
+  const short = target - marksOf(out);
+  if (short <= target * 0.1) return out;
+  const rest = qs.filter((q) => !out.includes(q) && (q.marks || 1) < 2 * short).sort((a, b) => Math.abs((a.marks || 1) - short) - Math.abs((b.marks || 1) - short));
+  return rest.length ? [...out, rest[0]] : out;
+}
+
 /** "Paper 1", "Paper 2"... a question's paper type ("1A"/"1B" are both paper 1 parts but kept apart). */
 export const typeOf = (q) => (q.mcq ? "MCQ" : `P${q.paper.meta.paper || "?"}`);
 
@@ -119,7 +130,7 @@ export function pickAcrossTypes(qs, target, laneOf, fit) {
     if (!groups.has(t)) groups.set(t, []);
     groups.get(t).push(q);
   }
-  if (groups.size < 2) return pickByMarks(qs, target, laneOf, fit);
+  if (groups.size < 2) return closer(qs, pickByMarks(qs, target, laneOf, fit), target);
   const written = [...groups.keys()].filter((t) => t !== "MCQ");
   const share = new Map();
   const mcq = groups.get("MCQ");
@@ -137,7 +148,7 @@ export function pickAcrossTypes(qs, target, laneOf, fit) {
   for (const [t, m] of share) if (m > 0) out.push(...pickByMarks(groups.get(t), m, laneOf, fit));
   const short = target - marks(out);
   if (short > 0) out.push(...pickByMarks(qs.filter((q) => !out.includes(q)), short, laneOf, fit));
-  return out;
+  return closer(qs, out, target);
 }
 
 // ---------- questions used in the last 14 days are not picked again (unless there are not enough others)
@@ -214,17 +225,19 @@ export async function openSubject(lib, subject, onStatus = () => {}) {
   const acq = !!subject.acq;
   const entries = await lib.listing(subject);
   let syllabus = null;
+  let guideFailed = false;
   if (!acq) {
     onStatus(`Reading the latest ${subject.name} guide`);
     try {
       syllabus = await lib.syllabus(subject, { maxYear: Math.max(0, ...entries.map((x) => sessionYear(x.session))) });
     } catch (err) {
       if (err instanceof SiteError) throw err;
+      guideFailed = true;
     }
   }
   lib.useTags(subject, syllabus);
   const levels = ["HL", "SL"].filter((l) => entries.some((e) => e.meta.level === l));
-  return { subject, acq, entries, syllabus, levels, lit: /^English A/i.test(subject.name) };
+  return { subject, acq, entries, syllabus, guideFailed, levels, lit: /^English A/i.test(subject.name) };
 }
 
 /**
@@ -344,8 +357,8 @@ export class Search {
     this.want = want;
     this.chain = this.chain.catch(() => {}).then(async () => {
       this.qs = this.match(this.used);
-      while (!this.cancelled && this.queue.size && this.fetched < MAX_FETCH && (this.freshMarks() < this.want || (this.chosen && (this.yearsOf(this.qs) < this.wantYears || this.unseenTypes().size)))) {
-        const unseen = this.chosen ? this.unseenTypes() : new Set();
+      while (!this.cancelled && this.queue.size && this.fetched < MAX_FETCH && (this.freshMarks() < this.want || this.unseenTypes().size || (this.chosen && this.yearsOf(this.qs) < this.wantYears))) {
+        const unseen = this.unseenTypes();
         const batch = this.queue.next(4, (e) => unseen.has(e.meta.paper || "?"));
         this.fetched += batch.length;
         this.used.push(...batch);
@@ -366,7 +379,7 @@ export class Search {
 
   /**
    * Pick questions for `marks` from what was found, like a mock exam, in paper order.
-   * Returns {picked, found, repeats}.
+   * Returns {picked, found, repeats, note}; note says why the total is not what was asked for, or is null.
    */
   pick(marks) {
     const qs = this.qs;
@@ -376,7 +389,7 @@ export class Search {
       ? pickAcrossTypes(unused, marks, this.laneOf, this.shareOf)
       : [...unused, ...pickAcrossTypes(qs.filter((q) => this.recent.has(qid(q))), marks - unusedMarks, this.laneOf, this.shareOf)];
     this.sort(picked);
-    return { picked, found: marksOf(qs), repeats: picked.filter((q) => this.recent.has(qid(q))).length };
+    return { picked, found: marksOf(qs), note: sizeNote(marks, marksOf(qs), marksOf(picked)), repeats: picked.filter((q) => this.recent.has(qid(q))).length };
   }
 
   /** Like a mock exam: multiple choice, then each paper type in turn (paper 1B, 2, 3...), each in syllabus order. */
@@ -405,6 +418,13 @@ export class Search {
     }
     return null;
   }
+}
+
+/** Why a paper has fewer or more marks than asked for (null when it is within 10%). */
+export function sizeNote(asked, found, total) {
+  if (found < asked) return `Only ${found} marks of questions match, so the paper is shorter than ${asked}.`;
+  if (Math.abs(total - asked) <= asked * 0.1) return null;
+  return `The paper has ${total} marks, not ${asked}: the matching questions are long, and this is the closest they add up to.`;
 }
 
 export const marksOf = (qs) => qs.reduce((n, q) => n + (q.marks || 1), 0);

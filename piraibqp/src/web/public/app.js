@@ -180,10 +180,10 @@ const chosenTopics = (v) => {
 function topicLabel(v) {
   const ids = new Set(chosenTopics(v));
   if (!ids.size) return "every topic";
-  const full = v.groups.filter((g) => visibleSubs(v, g).every((s) => ids.has(s.id)));
+  const full = v.groups.filter((g) => visibleSubs(v, g).length && visibleSubs(v, g).every((s) => ids.has(s.id)));
   const partial = v.groups.filter((g) => !full.includes(g) && visibleSubs(v, g).some((s) => ids.has(s.id)));
   if (!partial.length && full.length === 1) return lower(full[0].name || full[0].code);
-  if (!partial.length && full.every((g) => g.code)) return `${full.length > 1 ? "themes" : "theme"} ${list(full.map((g) => g.code))}`;
+  if (!partial.length && full.every((g) => g.code)) return full.every((g) => g.code.length <= 2) ? `themes ${list(full.map((g) => g.code))}` : list(full.map((g) => g.name || g.code));
   if (ids.size === 1) return lower(v.groups.flatMap((g) => g.subs).find((s) => ids.has(s.id)).name);
   return plural(ids.size, "subtopic");
 }
@@ -221,13 +221,12 @@ function buildView() {
   }
   parts.push(".");
   const minutes = S.form.minutes || S.form.marks * 2;
-  const count = Math.max(1, Math.round(S.form.marks / 2));
   return h("div", {},
     h("p", { class: "sentence" }, parts),
     h("div", { class: "picker", id: "picker" }, picker(v)),
     h("div", { class: "actions" },
       h("button", { type: "button", class: "primary", disabled: !v, onClick: startBuild }, "Build paper"),
-      h("span", { class: "muted", style: "font-size:14px" }, `${minutes} minutes · about ${plural(count, "question")} · answer key ${S.settings?.answerKey === "none" ? "off" : "included"}`)),
+      h("span", { class: "muted", style: "font-size:14px" }, `${minutes} minutes · answer key ${S.settings?.answerKey === "none" ? "off" : "included"}`)),
     S.buildError ? h("p", { class: "error" }, S.buildError) : null);
 }
 
@@ -386,7 +385,7 @@ function topicsPicker(v) {
   return h("div", {},
     h("div", { class: "findbar" },
       h("label", { for: "topic-q", hidden: true }, "Find a subtopic"),
-      h("input", { id: "topic-q", type: "search", placeholder: "Find a subtopic, e.g. enzymes", value: S.q, autocomplete: "off", onInput: (e) => ((S.q = e.target.value), render()) })),
+      h("input", { id: "topic-q", type: "search", placeholder: "Find a subtopic", value: S.q, autocomplete: "off", onInput: (e) => ((S.q = e.target.value), render()) })),
     h("div", { class: "topics" },
       q ? null : h("ul", { class: "themes", "aria-label": "Topics" }, groups.map((g) => {
         const subs = visibleSubs(v, g);
@@ -396,7 +395,7 @@ function topicsPicker(v) {
           h("button", { type: "button", class: "box", "aria-label": `${all ? "Clear" : "Select all of"} ${g.name}`, onClick: () => setIds(subs.map((s) => s.id), !all) },
             h("span", { class: `tri${all ? " all" : k ? " some" : ""}` })),
           h("button", { type: "button", class: "open", "aria-pressed": String(g.key === S.focus), onClick: () => ((S.focus = g.key), render()) },
-            h("span", {}, g.code ? h("span", { class: "code" }, g.code) : null, h("span", { class: "t" }, g.name)),
+            h("span", {}, g.code ? h("span", { class: `code${g.code.length > 2 ? " long" : ""}` }, g.code) : null, h("span", { class: "t" }, g.name)),
             h("span", { class: "meta muted small" }, k === 0 ? "" : all ? "all" : `${k} of ${subs.length}`)));
       })),
       h("div", { class: "subs" },

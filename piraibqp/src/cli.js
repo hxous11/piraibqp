@@ -404,9 +404,9 @@ async function flow() {
       outro(acq ? "Nothing matched. Try both skills, or HL." : "No questions matched. Try more topics, or HL.");
       return;
     }
-    if (found < marks) p.log.warn(`Only ${found} marks of ${acq ? "items" : "questions"} match, so the paper is shorter than ${marks}.`);
     // questions used in the last 14 days only if there are not enough others
-    const { picked, repeats } = search.pick(marks);
+    const { picked, note, repeats } = search.pick(marks);
+    if (note) p.log.warn(note);
     if (repeats) p.log.info(`${repeats} ${repeats > 1 ? "questions were" : "question was"} also in a paper from the last 14 days: there were not enough new ones.`);
 
     // 8. build: markschemes are fetched now, only for the papers the picked questions come from

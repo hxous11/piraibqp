@@ -432,3 +432,46 @@ test("computer science: the 2027 guide's topics", async () => {
   assert.deepEqual(g.themes.flatMap((t) => t.subs).filter((s) => s.hl).map((s) => s.code), ["A1.4", "A3.4", "A4.2", "A4.3", "B3.2", "B4.1"]);
   assert.ok(g.themes.every((t) => t.subs.every((s) => s.text.length > 100)));
 });
+
+test("economics: the guide's topics, HL-only ones, and what questions match", async () => {
+  const { builtInGuide } = await import("../src/guides.js");
+  const { buildModel, classifyQuestion } = await import("../src/classify.js");
+  const g = builtInGuide("Economics");
+  const subs = g.themes.flatMap((t) => t.subs);
+  assert.deepEqual(g.themes.map((t) => t.subs.length), [2, 12, 7, 10]);
+  assert.deepEqual(subs.filter((s) => s.hl).map((s) => s.code), ["2.4", "2.10", "2.11", "2.12"]);
+  assert.ok(subs.every((s) => s.text.length > 100 && !/HL only|Diagram:|AO\d/.test(s.text)));
+  const model = buildModel(g.themes);
+  const main = (q) => classifyQuestion(model, q).codes[0];
+  assert.equal(main("Explain how a natural monopoly may arise. [10] Discuss how governments restrict monopoly power. [15]"), "2.11");
+  assert.equal(main("Using a Lorenz curve, explain how income inequality might be measured. [10 marks]"), "3.4");
+  assert.equal(main("Explain how a tariff affects domestic producers and imports. [10 marks]"), "4.2");
+  // "[10 marks]" ends a part just like "[10]"
+  const { splitParts } = await import("../src/classify.js");
+  assert.deepEqual(splitParts("(a) Explain supply. [10 marks] (b) Evaluate tariffs. [15 marks]").map((x) => x.marks), [10, 15]);
+});
+
+test("papers of long questions: the closest total, and a note when it is not what was asked", async () => {
+  const { pickAcrossTypes, sizeNote } = await import("../src/core.js");
+  const q = (marks, i, paper) => ({ marks, id: `q${i}`, topics: ["2.1"], paper: { slug: `p${i}`, meta: { paper } } });
+  const picked = pickAcrossTypes([q(25, 1, "1"), q(25, 2, "1"), q(20, 3, "2"), q(20, 4, "2")], 45, () => "x", () => 1);
+  const total = picked.reduce((n, x) => n + x.marks, 0);
+  assert.ok(total >= 40 && total <= 50, String(total));
+  assert.equal(new Set(picked).size, picked.length);
+  assert.equal(sizeNote(60, 300, 62), null);
+  assert.match(sizeNote(60, 300, 75), /75 marks, not 60/);
+  assert.match(sizeNote(60, 40, 40), /Only 40 marks/);
+});
+
+test("economics markscheme: numbers joined to the text above, numbered notes first", async () => {
+  const bytes = await pdf([
+    [[44, 100, "1. Whenever relevant, carry over marks must be awarded."], [44, 114, "2. Alternative approaches may be taken."], [44, 128, "1."], [70, 142, "Explain price elasticity of demand. [10 marks]"]],
+    [[70, 100, "Answers may include a definition of demand."]],
+    [[44, 72, "In addition to the assessment criteria"], [44, 84, "2."], [70, 96, "Explain why a country may wish to reduce unemployment. [10 marks]"]],
+  ]);
+  const ms = findAnswers(new Pages(openPdf(bytes)));
+  assert.deepEqual(Object.keys(ms.rows), ["1", "2"]);
+  assert.deepEqual(ms.rows["1"].map((r) => r.page), [0, 1, 2].slice(0, ms.rows["1"].length));
+  assert.ok(ms.rows["1"][0].y0 > 110, "starts at the question, not at the notes");
+  assert.equal(ms.rows["2"][0].page, 2);
+});

@@ -130,7 +130,8 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
     const s = (await subjects()).find((x) => x.slug === slug);
     if (!s) throw new HttpError(404, "Unknown subject");
     const info = await openSubject(lib, s);
-    infos.set(slug, { info, at: Date.now() });
+    // the guide could not be fetched (site busy, offline): try it again next time instead of showing no topics for hours
+    if (!info.guideFailed) infos.set(slug, { info, at: Date.now() });
     return info;
   }
   /** What the build screen needs: levels, paper types per level, topics with their subtopics. */
@@ -140,7 +141,7 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
     if (!info.levels.length) byLevel["HL+SL"] = paperTypes(papersFor(lib, info, ["HL", "SL"]));
     for (const lv of info.levels) byLevel[lv] = paperTypes(papersFor(lib, info, searchLevels(info, lv)));
     const groups = info.acq ? [] : topicGroups(info.subject.name, info.syllabus, true).map((g) => ({
-      key: g.key, name: g.name.replace(/^\S+ · /, ""), code: g.name.includes(" · ") ? g.name.split(" · ")[0] : g.key.length <= 3 ? g.key : "",
+      key: g.key, name: g.name.includes(" · ") ? g.name.slice(g.name.indexOf(" · ") + 3) : g.name, code: g.name.includes(" · ") ? g.name.split(" · ")[0] : g.key.length <= 3 ? g.key : "",
       subs: g.subs.map((s) => ({ id: s.codes.join("+"), name: s.name, code: s.curated ? "" : shortCode(s.codes[0]), hl: s.hl })),
     }));
     return { slug: info.subject.slug, name: info.subject.name, acq: info.acq, levels: info.levels, types: byLevel, groups };
@@ -217,8 +218,8 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
         lib.saveTags();
         if (search.failed.length) j.warnings.push(`${search.failed.length} PDF${search.failed.length > 1 ? "s" : ""} could not be read and were skipped.`);
         if (!search.qs.length) throw new Error(info.acq ? "Nothing matched. Try both skills, or HL." : "No questions matched. Try more topics, more paper types, or HL.");
-        const { picked, found, repeats } = search.pick(j.request.marks);
-        if (found < j.request.marks) j.warnings.push(`Only ${found} marks of questions match, so the paper is shorter than ${j.request.marks}.`);
+        const { picked, note, repeats } = search.pick(j.request.marks);
+        if (note) j.warnings.push(note);
         if (repeats) j.warnings.push(`${repeats} question${repeats > 1 ? "s were" : " was"} also in a paper from the last 14 days: there were not enough new ones.`);
         let stage = "Building the paper";
         res = await assemble(search, picked, { ...desc, minutes: j.request.minutes, outDir: cfg.outDir, answerKey: cfg.answerKey, space: cfg.writingSpace ? "lines" : "none", spacePer: cfg.spacePer }, {

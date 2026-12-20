@@ -124,6 +124,9 @@ const CURATED = {
     // in paper titles: "Networks" rather than "Theme A2"
     titles: { A1: "Computer fundamentals", A2: "Networks", A3: "Databases", A4: "Machine learning", B1: "Computational thinking", B2: "Programming", B3: "OOP", B4: "ADTs" },
   },
+  economics: {
+    titles: { "Unit 1": "Introduction to economics", "Unit 2": "Microeconomics", "Unit 3": "Macroeconomics", "Unit 4": "The global economy" },
+  },
 };
 
 const norm = (s) => s.toLowerCase().replace(/[^a-z]+/g, " ").trim();

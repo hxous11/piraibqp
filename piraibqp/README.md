@@ -233,6 +233,9 @@ papers are never deleted.
   paper 1) is printed once, after the last question.
 - **Computer science** uses the 2027 guide's topics (A1–A4, B1–B4), written out in `src/guides.js` from the guide's
   learning outcomes; older questions are matched to them by their wording.
+- **Economics** uses the guide for first assessment 2022 (units 1–4, 31 subtopics), written out in `src/guides.js`
+  from the guide's content tables. Its markschemes are read line by line when a question number is joined to the
+  text above it, and questions whose extract was removed for copyright reasons are left out.
 
 Data lives in the install folder's `data/` folder (or `PIRAIBQP_HOME`, or your OS app-data folder if that is not writable).
 

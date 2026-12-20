@@ -64,7 +64,10 @@ export function findAnswers(pages) {
   let fromPage = 0;
   while (fromPage < pages.n && FRONT.test(pages.get(fromPage).blocks.map((b) => b.text).join(" "))) fromPage++;
   for (let p = 0; p < Math.min(pages.n, 8); p++) if (FRONT.test(pages.get(p).blocks.map((b) => b.text).join(" "))) fromPage = Math.max(fromPage, p + 1);
-  const qs = findQuestions(pages, { fromPage });
+  let qs = findQuestions(pages, { fromPage });
+  const pagesWithStart = (l) => new Set(l.map((q) => q.regions[0].page)).size;
+  const byLine = Object.keys(ms.cells).length >= 20 ? [] : findQuestions(pages, { byLine: true });
+  if (pagesWithStart(byLine) >= 2 && pagesWithStart(byLine) > pagesWithStart(qs)) qs = byLine;
   if (qs.length >= 2 && !(Object.keys(ms.cells).length >= 20 && qs.length < 5)) {
     ms.cells = {};
     for (const q of qs) ms.rows[q.label] = q.regions;

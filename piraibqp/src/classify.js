@@ -1,8 +1,9 @@
 // Deterministic topic tagging: TF-IDF (words and two-word phrases) over the guide text of each
 // subtopic, cosine similarity with the question text. A question is scored part by part (each part
-// ends at its "[n]" marks), so a question gets every subtopic it really uses, weighted by marks.
+// ends at its "[n]" or "[n marks]"), so a question gets every subtopic it really uses, weighted by marks.
 // No AI; the same question always gets the same tags.
-export const MODEL_VERSION = 3;
+export const MODEL_VERSION = 3; // the model built from a guide
+export const TAG_VERSION = 4; // how questions are matched to it (the saved question tags are redone)
 const STOP = new Set(`the and for are was were that this with from which what when where who why how its their there these those
 into onto than then them they your you our can could would should will may might must has have had having been being also
 such each other some any all both more most many much one two three four five six seven eight nine ten use used using
@@ -106,7 +107,7 @@ export function classify(model, text, allow = null) {
 export function splitParts(text, marks = null) {
   const parts = [];
   let last = 0;
-  for (const m of text.matchAll(/\[\s*(\d{1,2})\s*\]/g)) {
+  for (const m of text.matchAll(/\[\s*(\d{1,2})\s*(?:marks?)?\s*\]/gi)) {
     parts.push({ text: text.slice(last, m.index), marks: Number(m[1]) });
     last = m.index + m[0].length;
   }
