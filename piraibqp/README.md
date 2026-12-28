@@ -1,13 +1,11 @@
 # piraibqp
 
 Build IB practice papers from **real past-paper questions** in your browser, or add exam-style writing space to
-PDFs you already have. Start `piraibqp` and a page opens where the whole paper is one sentence:
+PDFs you already have. Start `piraibqp` and a page opens: choose a subject, tick topics (each shows how many marks
+of questions there are), set the length, press **Build**, and download the PDF.
 
-> A **30**-mark **Biology** paper, **HL**, from **all paper types**, on **unity and diversity**.
-
-Click any underlined word to change it, press **Build paper**, and download the PDF. The page is served by piraibqp
-itself, from your computer only: nothing is hosted anywhere. The step-by-step terminal version is still there
-(`piraibqp --cli`):
+The page is served by piraibqp itself, from your computer only: nothing is hosted anywhere. The step-by-step
+terminal version is still there (`piraibqp --cli`):
 
 ```
 ┌   piraibqp
@@ -69,27 +67,30 @@ only now and then, for new users. Installed copies can only see releases if the 
 
 ## Use
 Run `piraibqp` (or open it from the Start menu / *Open piraibqp.command*). It prints a link and opens it in your
-browser; keep its window open while you use it, and press `Ctrl+C` there (or **Stop piraibqp** in the page's
-Library → Settings) to stop it.
+browser; keep its window open while you use it, and press `Ctrl+C` there (or **Stop** in the page's
+Settings) to stop it.
 
 ### In the browser
-- **Build**: the sentence *A 30-mark Biology paper, HL, from all paper types, on 10 subtopics.* Click a word to
-  change it: marks (and minutes), subject, level, paper types (with their years and number of papers), and topics.
-  Topics have a theme list (a box selects or clears a whole theme) next to its subtopics, and a search box that
-  finds subtopics in every theme ("enzymes", "C1"). Level is HL (the whole course: HL and SL papers, every
-  subtopic) or SL (SL papers and SL subtopics only). Language acquisition
-  subjects choose reading and/or writing instead.
-- **Your paper**: a progress line while papers are read (going back with **← Change** or the browser's back button
-  cancels the build: nothing of it is kept, and its questions do not count as used), then the paper itself in
-  piraibqp's own reader (beside the details on a wide window, below them on a narrower one or a phone: page count
-  and zoom), **Download PDF** (and the separate answer key, if set), the list of questions with their source, and **Swap** on each: it puts in another question on the same
-  subtopic from the same paper type (one not used in the last 14 days when there is one) and rebuilds the PDF.
-- **Library**: every paper you built (open it again, or **Again** to load its settings), **Writing space** (drop
-  PDFs to get a copy with answer lines, saved in `<papers folder>/Writing space`), and **Settings** (click a row to
-  change it), Check for updates, Clear cache.
+- **New paper**: choose a subject (the ones used last come first), then set the paper up on one screen: HL (the whole
+  course: HL and SL papers, every topic) or SL (SL papers and SL topics only), topics (none ticked = the whole
+  course), length in marks, minutes and paper types. Language acquisition subjects choose reading and/or writing
+  instead of topics.
+- **How many questions there are**: when a subject is opened, its papers are read in the background, and each topic
+  shows the marks of questions found so far; the panel says whether there is enough for your choice. The first time
+  this takes several minutes and downloads all of the subject's papers (pages are fetched slowly on purpose); you can build
+  straight away. Only the questions are kept for good, so the next time the numbers are there at once. To save data,
+  turn off **Settings → Count questions in the background**.
+- **Building**: four steps with their progress. Going back to New paper cancels the build: nothing of it is kept, and
+  its questions do not count as used. My papers, Writing space and Settings can be looked at meanwhile.
+- **The paper**: its questions beside piraibqp's own reader (below them on a phone), with the answer key one click
+  away. Click a question to go to it. **Swap** shows pictures of other questions for its place, on the same subtopic
+  first; **Undo last swap** puts the old one back. **Build similar** opens the form with the same choices.
+- **My papers**: every paper you built, unfinished ones first. Delete removes the PDF from your papers folder too.
+- **Writing space**: drop PDFs to get a copy with answer lines, saved in `<papers folder>/Writing space`.
+- **Settings**: answer key, lines to write on, avoiding repeats, folders and storage, updates, Stop.
 
 The form, the papers and their state are kept between runs: a build that was running when piraibqp was stopped
-shows as *stopped* and can be resumed (papers already downloaded are reused), and finished papers can still be
+shows under *Not finished* and can be resumed (papers already downloaded are reused), and finished papers can still be
 downloaded and have questions swapped.
 
 Options: `piraibqp --port 5000` (default 4747, or `PIRAIBQP_PORT`), `--no-open` (don't open the browser). If
@@ -223,7 +224,9 @@ papers are never deleted.
   text (its fonts encode letters wrongly), so its units and subtopics are written out in `src/guides.js` from the
   guide (first assessment 2024). For other guides it cannot read, the topic step is skipped.
 - **Pipeline** (`src/core.js`): open a subject, search papers, pick by marks, assemble; shared by the terminal flow
-  (`src/cli.js`) and the web app (`src/web/server.js`, page in `src/web/public/`, no framework). The web app keeps
+  (`src/cli.js`) and the web app (`src/web/`: `server.js` starts it and guards it, `api.js` has the addresses the page
+  calls, `builds.js` the papers, `subjects.js` topics and question counts; the page is in `public/`, one file per screen
+  in `public/js/screens/`, no framework). The web app keeps
   each build as a job file in `data/web/jobs/`, the build form in `data/web/draft.json` and the link key in
   `data/web/token`.
 - **Composer** (`src/compose.js`): pdf-lib places the crops on A4 with captions, optional writing space, then the key and

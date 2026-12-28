@@ -268,6 +268,9 @@ export function paperTypes(papers) {
 
 export { topicGroups };
 
+/** Has this paper been read on this computer? (Language papers: with their text booklet.) */
+export const isRead = (lib, e, acq) => !!lib.extracted(e.slug, acq) && (!acq || !e.texts || !!lib.extracted(e.texts.slug, acq));
+
 // ---------- 2. the search: reads papers (newest, oldest, middle...) until enough questions match
 export class Search {
   /** level: ["HL"], ["SL"] or both; types: paper types to use, or null for all. */
@@ -289,9 +292,7 @@ export class Search {
     this.chain = Promise.resolve();
     this.onProgress = null;
     // papers already read on this computer (any year) cost nothing: they are always searched
-    const acq = info.acq;
-    const ready = (e) => !!lib.extracted(e.slug, acq) && (!acq || !e.texts || !!lib.extracted(e.texts.slug, acq));
-    this.used = this.queue.take(ready);
+    this.used = this.queue.take((e) => isRead(lib, e, info.acq));
     // a paper should mix years: keep reading until the matching questions come from at least 5 different years
     this.wantYears = Math.min(5, new Set(papers.map((e) => sessionYear(e.session))).size);
   }
@@ -312,22 +313,29 @@ export class Search {
 
   laneOf = (q) => (this.info.acq ? q.kind : q.topics.find((c) => !this.chosen || this.chosen.has(c)) || q.topics[0] || "?");
 
+  /** Every question (or language item) of these papers, whatever its subtopic. */
+  all(list = this.used) {
+    return this.info.acq ? this.lib.languageItems(list) : this.lib.questions(list, this.info.syllabus);
+  }
+
   match(list) {
-    const { lib, info, chosen } = this;
-    if (info.acq) return lib.languageItems(list).filter((q) => !chosen || chosen.has(q.kind));
-    let qs = lib.questions(list, info.syllabus);
+    return this.only(this.all(list));
+  }
+
+  /** The questions on these subtopics (the chosen ones), each once: HL and SL papers share many questions. */
+  only(qs, chosen = this.chosen) {
+    if (this.info.acq) return qs.filter((q) => !chosen || chosen.has(q.kind));
     // a question belongs to the chosen subtopics if its main subtopic is one, or 30% of its marks are
-    if (chosen) qs = qs.filter((q) => chosen.has(q.topics[0]) || (!this.oldOption(q) && this.shareOf(q) >= 0.3));
-    if (this.level.length > 1) {
-      const seen = new Set();
-      qs = qs.filter((q) => {
-        const k = q.text.replace(/\s+/g, " ").slice(0, 400);
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-    }
-    return qs;
+    const share = (q) => q.topics.reduce((n, c) => n + (chosen.has(c) ? q.share?.[c] || 0 : 0), 0);
+    const got = chosen ? qs.filter((q) => chosen.has(q.topics[0]) || (!this.oldOption(q) && share(q) >= 0.3)) : qs;
+    if (this.level.length < 2) return got;
+    const seen = new Set();
+    return got.filter((q) => {
+      q.key ??= q.text.replace(/\s+/g, " ").slice(0, 400);
+      if (seen.has(q.key)) return false;
+      seen.add(q.key);
+      return true;
+    });
   }
 
   // questions from the last 14 days do not count towards "enough", and multiple choice counts for at most 30%
@@ -357,6 +365,7 @@ export class Search {
     this.want = want;
     this.chain = this.chain.catch(() => {}).then(async () => {
       this.qs = this.match(this.used);
+      let failing = 0; // rounds in a row with nothing read
       while (!this.cancelled && this.queue.size && this.fetched < MAX_FETCH && (this.freshMarks() < this.want || this.unseenTypes().size || (this.chosen && this.yearsOf(this.qs) < this.wantYears))) {
         const unseen = this.unseenTypes();
         const batch = this.queue.next(4, (e) => unseen.has(e.meta.paper || "?"));
@@ -364,6 +373,7 @@ export class Search {
         this.used.push(...batch);
         const res = await this.lib.prepare(batch.flatMap((e) => [e, this.info.acq ? e.texts : null]), () => this.onProgress?.());
         this.failed.push(...res.failed);
+        failing = res.failed.length && !res.fetched ? failing + 1 : 0;
         this.qs = this.match(this.used);
         if (this.chosen) {
           const got = new Map();
@@ -371,8 +381,10 @@ export class Search {
           for (const e of batch) this.queue.record(e, got.get(e.slug) || 0);
         }
         this.onProgress?.();
+        if (failing === 2) break; // the site is not answering: use what is here instead of trying every paper
       }
       if (this.cancelled) throw new Cancelled();
+      if (failing === 2 && !this.qs.length) throw new Error("The past-papers website is not answering. Try again later.");
     });
     return this.chain;
   }
@@ -400,23 +412,17 @@ export class Search {
   }
 
   /**
-   * Another question for q's place: same subtopic lane and paper type, not already picked, not used in the last
-   * 14 days if possible, marks as close as possible. null if there is none.
+   * Other questions for q's place, best first: same paper type, not already picked; the same subtopic before the
+   * others, not used in the last 14 days before used, then marks as close as possible, then newest.
    */
-  alternative(q, picked) {
+  alternatives(q, picked, max = 12) {
     const taken = new Set(picked.map(qid));
-    const pool = this.qs.filter((x) => !taken.has(qid(x)) && typeOf(x) === typeOf(q));
-    const same = pool.filter((x) => this.laneOf(x) === this.laneOf(q));
-    for (const list of [same, pool]) {
-      const fresh = list.filter((x) => !this.recent.has(qid(x)));
-      const from = fresh.length ? fresh : list;
-      if (!from.length) continue;
-      const d = (x) => Math.abs((x.marks || 1) - (q.marks || 1));
-      const best = Math.min(...from.map(d));
-      const close = from.filter((x) => d(x) === best);
-      return close[Math.floor(Math.random() * close.length)];
-    }
-    return null;
+    const lane = this.laneOf(q);
+    const rank = (x) => [this.laneOf(x) === lane ? 0 : 1, this.recent.has(qid(x)) ? 1 : 0, Math.abs((x.marks || 1) - (q.marks || 1)), -sessionKey(x.paper.session)];
+    return this.qs.filter((x) => !taken.has(qid(x)) && typeOf(x) === typeOf(q))
+      .map((x) => ({ x, r: rank(x) }))
+      .sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1] || a.r[2] - b.r[2] || a.r[3] - b.r[3])
+      .slice(0, max).map(({ x }) => x);
   }
 }
 
@@ -460,7 +466,7 @@ export function describe(info, level, picks, skills = [], types = null) {
  * 3. Assemble the PDF from the picked questions: markschemes, case studies and source booklets are fetched now,
  * only for the papers the questions come from.
  * o: {title, topicParts, fileParts, levelName, minutes, outDir, answerKey, space ("lines"|"none"), spacePer, file?}
- * Returns {list, outs, total}.
+ * Returns {list, outs, total, where} (where: see compose.js build()).
  */
 export async function assemble(search, picked, o, { onProgress = () => {}, onWarn = () => {}, onStage: stage = () => {} } = {}) {
   // each stage starts only if the build was not cancelled meanwhile
@@ -596,7 +602,7 @@ export async function assemble(search, picked, o, { onProgress = () => {}, onWar
     space,
     sources,
   });
-  return { list, outs, total };
+  return { list, outs, total, where: outs.where };
 }
 
 /**
@@ -633,6 +639,7 @@ export async function addWritingSpace(file, { outDir = path.dirname(file), name 
 /** Delete cached PDFs, extracted questions, topic lists and the 14-day question history. */
 export function clearAllCaches(lib) {
   lib.clearCache();
+  lib.tagSets.clear();
   for (const d of ["docs", "subjects", "syllabus", "guides", "tags"]) fs.rmSync(path.join(dataDir(), "index", d), { recursive: true, force: true });
   fs.rmSync(path.join(dataDir(), "index", "subjects.json"), { force: true });
   fs.rmSync(recentFile(), { force: true });

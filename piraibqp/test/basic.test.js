@@ -399,9 +399,9 @@ test("swap: another question for the same place, same paper type and subtopic", 
   s.laneOf = (x) => x.topics[0];
   s.qs = [q("a", "A1", 4), q("b", "A1", 5), q("c", "A1", 4), q("d", "B1", 4), q("e", "A1", 9)];
   const picked = [s.qs[0]];
-  const alt = s.alternative(s.qs[0], picked);
-  assert.equal(alt.id, "b", "same subtopic, closest marks, not used in the last 14 days");
-  assert.equal(s.alternative(s.qs[3], [s.qs[3], ...s.qs.filter((x) => x.topics[0] === "A1")]), null);
+  const alts = s.alternatives(s.qs[0], picked).map((x) => x.id);
+  assert.deepEqual(alts, ["b", "e", "c", "d"], "same subtopic first, used in the last 14 days after the others, closest marks");
+  assert.deepEqual(s.alternatives(s.qs[0], s.qs), [], "nothing left");
 });
 
 test("levels: HL is the whole course (HL and SL papers), SL is SL only", async () => {

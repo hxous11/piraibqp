@@ -53,3 +53,42 @@ export function pageImage(file, n, width) {
   while (images.size > MAX_IMAGES) images.delete(images.keys().next().value);
   return png;
 }
+
+/**
+ * One question as a single PNG: its regions [{file, page, y0, y1}], cut from their pages and put under each other,
+ * `width` pixels wide (at most MAX_TALL high: enough to recognise it).
+ */
+const MAX_TALL = 2600;
+export function questionImage(id, regions, width) {
+  const w = Math.min(1600, Math.max(400, Math.round((Number(width) || 800) / 200) * 200));
+  const key = `q|${id}|${w}`;
+  if (images.has(key)) return images.get(key);
+  const EDGE = 24; // the source page's outer margin (points)
+  const parts = [];
+  let y = 0;
+  for (const r of regions) {
+    const d = open(r.file);
+    const s = w / (d.sizes[r.page].w - 2 * EDGE);
+    const h = Math.round((r.y1 - r.y0) * s);
+    if (y + h > MAX_TALL && parts.length) break;
+    parts.push({ d, r, s, y, h: Math.min(h, MAX_TALL) });
+    y += h + 8;
+  }
+  if (!parts.length) return null;
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, Math.min(y, MAX_TALL)], false);
+  pix.clear(255);
+  for (const p of parts) {
+    const m = [p.s, 0, 0, p.s, -EDGE * p.s, p.y - p.r.y0 * p.s];
+    const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+    const box = new mupdf.Path();
+    box.rect(0, p.y, w, p.y + p.h);
+    dev.clipPath(box, false, mupdf.Matrix.identity);
+    p.d.doc.loadPage(p.r.page).run(dev, m);
+    dev.popClip();
+    dev.close();
+  }
+  const png = Buffer.from(pix.asPNG());
+  images.set(key, png);
+  while (images.size > MAX_IMAGES) images.delete(images.keys().next().value);
+  return png;
+}

@@ -9,14 +9,16 @@
 </head>
 <body>
 <header class="top">
-  <a href="#/" class="brand"><img src="/mark.svg" alt="" width="22" height="22">piraibqp</a>
-  <nav><a href="#/" id="nav-build">Build</a><a href="#/library" id="nav-library">Library</a></nav>
+  <a href="#/" class="brand"><img src="/mark.svg" alt="" width="24" height="24">piraibqp</a>
+  <nav aria-label="Main">
+    <a href="#/" data-nav="new">New paper</a>
+    <a href="#/papers" data-nav="papers">My papers</a>
+    <a href="#/space" data-nav="space">Writing space</a>
+    <a href="#/settings" data-nav="settings" class="last">Settings</a>
+  </nav>
 </header>
-<div class="stage" id="stage">
-  <main id="app" tabindex="-1"><p class="muted">Loading…</p></main>
-  <aside class="viewer" id="viewer" aria-label="Paper preview" hidden></aside>
-</div>
-<footer class="foot muted">Real past-paper questions, copied unchanged. <span id="version"></span></footer>
+<main id="app" tabindex="-1"><p class="page muted">Loading…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

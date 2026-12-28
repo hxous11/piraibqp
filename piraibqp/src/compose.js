@@ -211,6 +211,7 @@ async function questions(out, items, o, src, fonts) {
     const whole = hs.reduce((a, b) => a + b + 4, 0);
     const need = whole <= KEEP ? whole : Math.max(hs[0], Math.min(whole, 120));
     if (!(flow.page && flow.bottom - flow.y - cap >= (whole <= KEEP ? need : 0.85 * need))) flow.ensure(cap + need);
+    const at = o.where && (o.where.q[it.num ?? n + 1] = { p: out.getPageCount() - 1, y: Math.round(flow.y) });
     if (cap) flow.caption(`Q${it.num ?? n + 1}  ·  ${it.label}${marksText(it.marks)}`);
     // it.breaks: Map(region index -> marks) to put lines after each part instead of after the whole question
     const perPart = spaceOn(it, o) && it.breaks?.size > 1;
@@ -227,6 +228,7 @@ async function questions(out, items, o, src, fonts) {
       if (flow.y + it.blank > flow.bottom) flow.newPage();
       else flow.y += it.blank;
     }
+    if (at) Object.assign(at, { p2: out.getPageCount() - 1, y2: Math.round(Math.min(flow.y, flow.bottom)) });
     flow.y += 6;
   }
 }
@@ -256,6 +258,7 @@ async function answerKey(out, items, o, src, fonts) {
       state.pendingHeader = null;
     }
   };
+  const note = (n) => o.where && (o.where.a[n] = { p: out.getPageCount() - 1, y: Math.round(flow.y) });
   let grid = [];
   const flushGrid = async () => {
     if (!grid.length) return;
@@ -266,6 +269,7 @@ async function answerKey(out, items, o, src, fonts) {
       flow.ensure(24);
       for (const [j, [n, it]] of grid.slice(k, k + cols).entries()) {
         const x = M + j * colW;
+        note(n);
         flow.text(`Q${n}`, x, flow.y + 12, 9, true);
         await flow.stamp(it.answer[0], x + 28);
       }
@@ -285,6 +289,7 @@ async function answerKey(out, items, o, src, fonts) {
     const head = `Q${n}  ·  ${it.label}${marksText(it.marks)}`;
     if (!it.answer.length) {
       flow.ensure(2 * CAP_H);
+      note(n);
       flow.caption(head);
       flow.text("Markscheme not available for this question.", M, flow.y + 9, 9, false, rgb(0.7, 0.2, 0.2));
       flow.y += 24;
@@ -295,6 +300,7 @@ async function answerKey(out, items, o, src, fonts) {
     if (!(flow.page && flow.bottom - flow.y >= 0.85 * need)) flow.ensure(need);
     if (needHdr && !state.pendingHeader && state.hdr !== it.answerHeader.file) state.pendingHeader = it.answerHeader;
     await flushHeader();
+    note(n);
     flow.caption(head);
     for (const r of it.answer) {
       const h = await flow.heightOf(r);
@@ -334,6 +340,8 @@ async function newDoc(title) {
  *     captions, file (output name without .pdf), sources: [{title, session, paperUrl, msUrl, textsUrl, questions}]}
  * item extras: lines (own number of writing lines), breaks (Map region index -> marks: lines after each part),
  *     lined/mcq/noSpace (no lines), blank (plain space in points)
+ * Returns the files written, with .where: {q: {num: {p, y, p2, y2}}, a: {num: {p, y}}, key: {file, p} | null}:
+ * where each question and its answer are (page from 0, points from the top), so a reader can go to them.
  */
 export async function build(items, o) {
   fs.mkdirSync(o.outDir, { recursive: true });
@@ -343,8 +351,11 @@ export async function build(items, o) {
   for (let k = 2; fs.existsSync(`${base}.pdf`); k++) base = path.join(o.outDir, `${name} ${k}`);
   const src = new Sources();
   const outs = [];
+  const where = { q: {}, a: {}, key: null };
+  o = { ...o, where };
   const { out, fonts } = await newDoc(o.title);
   await questions(out, items, o, src, fonts);
+  if (o.answerKey === "appended") where.key = { file: 0, p: out.getPageCount() };
   if (o.answerKey === "appended") await answerKey(out, items, o, src, fonts); // starts on a new page
   if (o.sources?.length) sourcesPage(out, o, fonts);
   footers(out, o.title, fonts);
@@ -356,6 +367,8 @@ export async function build(items, o) {
     footers(k.out, `${o.title} (answer key)`, k.fonts);
     fs.writeFileSync(`${base} key.pdf`, await k.out.save());
     outs.push(`${base} key.pdf`);
+    where.key = { file: 1, p: 0 };
   }
+  outs.where = where;
   return outs;
 }

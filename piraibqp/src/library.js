@@ -52,7 +52,9 @@ export class Library {
   constructor() {
     this.site = null;
     this.docs = new Map(); // extracted documents read from disk once per run
-    this.tags = null; // {file, key, map: Map(question id -> {codes, share}), dirty}
+    this.tagSets = new Map(); // tag file -> {file, key, map: Map(question id -> {codes, share}), dirty}
+    this.tagsFor = new WeakMap(); // syllabus -> its tag set (several subjects can be open at once)
+    this.loading = new Map(); // slug -> download or extraction under way (never done twice at the same time)
     this.touched = new Set(); // PDFs used in this run: never trimmed from the cache while it runs
   }
 
@@ -185,7 +187,16 @@ export class Library {
     return sub("cache", `${slug === "x" ? "x" : fileId(slug)}.pdf`);
   }
 
-  async pdf(slug) {
+  once(key, fn) {
+    if (!this.loading.has(key)) this.loading.set(key, fn().finally(() => this.loading.delete(key)));
+    return this.loading.get(key);
+  }
+
+  pdf(slug) {
+    return this.once(`pdf ${slug}`, () => this.fetchPdf(slug));
+  }
+
+  async fetchPdf(slug) {
     const p = this.pdfPath(slug);
     this.touched.add(p);
     if (fs.existsSync(p)) {
@@ -235,7 +246,11 @@ export class Library {
     return x && (!acq || x.lang === LANG_VERSION) ? x : null;
   }
 
-  async extract(entry) {
+  extract(entry) {
+    return this.once(`extract ${entry.slug} ${!!entry.acq}`, () => this.extractNow(entry));
+  }
+
+  async extractNow(entry) {
     const have = this.extracted(entry.slug, entry.acq);
     if (have) return have;
     const bytes = fs.readFileSync(await this.pdf(entry.slug));
@@ -291,26 +306,33 @@ export class Library {
 
   // ---------- subtopic tags, saved per subject (only re-done when the guide or the matching method changes)
   useTags(subject, syllabus) {
-    this.saveTags();
+    if (!syllabus) return; // no guide: nothing to match, nothing to save
     const file = sub("index", "tags", `${fileId(subject.slug)}.json`);
-    const key = syllabus ? `${TAG_VERSION}|${syllabus.synced}|${syllabus.guide}` : null;
-    const saved = readJSON(file, null);
-    this.tags = { file, key, map: new Map(saved?.key === key && key ? Object.entries(saved.tags || {}) : []), dirty: false };
+    const key = `${TAG_VERSION}|${syllabus.synced}|${syllabus.guide}`;
+    let set = this.tagSets.get(file);
+    if (set?.key !== key) {
+      const saved = readJSON(file, null);
+      set = { file, key, map: new Map(saved?.key === key ? Object.entries(saved.tags || {}) : []), dirty: false };
+      this.tagSets.set(file, set);
+    }
+    this.tagsFor.set(syllabus, set);
   }
 
   saveTags() {
-    if (!this.tags?.dirty || !this.tags.key) return;
-    writeJSON(this.tags.file, { key: this.tags.key, tags: Object.fromEntries(this.tags.map) });
-    this.tags.dirty = false;
+    for (const set of this.tagSets.values()) {
+      if (!set.dirty) continue;
+      writeJSON(set.file, { key: set.key, tags: Object.fromEntries(set.map) });
+      set.dirty = false;
+    }
   }
 
   tagsOf(id, syllabus, text, marks, allow) {
-    if (!this.tags) this.tags = { file: null, key: null, map: new Map(), dirty: false };
-    let t = this.tags.map.get(id);
+    if (!syllabus) return { codes: [], share: {} };
+    const set = this.tagsFor.get(syllabus);
+    let t = set?.map.get(id);
     if (!Array.isArray(t?.codes) || !t.share || typeof t.share !== "object") {
-      t = syllabus ? classifyQuestion(syllabus.model, text, marks, allow) : { codes: [], share: {} };
-      this.tags.map.set(id, t);
-      this.tags.dirty = true;
+      t = classifyQuestion(syllabus.model, text, marks, allow);
+      if (set) set.map.set(id, t), (set.dirty = true);
     }
     return t;
   }
