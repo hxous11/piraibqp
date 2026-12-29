@@ -226,3 +226,4 @@ button.goto:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .email { display: flex; flex-direction: column; gap: 12px; }
 .email .error:empty { display: none; }
+.after { margin-bottom: 16px; }

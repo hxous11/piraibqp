@@ -4,7 +4,7 @@ Build IB practice papers from **real past-paper questions** in your browser, or 
 PDFs you already have. Start `piraibqp` and a page opens: choose a subject, tick topics (each shows how many marks
 of questions there are), set the length, press **Build**, and download the PDF.
 
-The page is served by piraibqp itself, from your computer only: nothing is hosted anywhere. The step-by-step
+The page is served by piraibqp itself, from your computer only: your papers and PDFs stay there. The step-by-step
 terminal version is still there (`piraibqp --cli`):
 
 ```
@@ -69,6 +69,10 @@ only now and then, for new users. Installed copies can only see releases if the 
 Run `piraibqp` (or open it from the Start menu / *Open piraibqp.command*). It prints a link and opens it in your
 browser; keep its window open while you use it, and press `Ctrl+C` there (or **Stop** in the page's
 Settings) to stop it.
+
+The first time, it asks for your **email**, once. The address is sent to the maker of piraibqp (a private Google Sheet,
+through `packaging/email-sheet.gs`) and kept in the data folder; nothing else is sent. After a reinstall it is asked
+again, but the sheet keeps each address only once. Without a connection you can carry on: it is sent later.
 
 ### In the browser
 - **New paper**: choose a subject (the ones used last come first), then set the paper up on one screen: HL (the whole

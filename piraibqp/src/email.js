@@ -4,7 +4,7 @@
 import { request } from "./net.js";
 import { readJSON, sub, writeJSON } from "./paths.js";
 
-const SHEET = "";
+const SHEET = "https://script.google.com/macros/s/AKfycbxFMuH1WmX7F5dQN2FLQ7Ae_sCu20Aw5z15c3ZI1oA8sYFamZqmLhaUe3t9-GOneg8u/exec";
 const url = () => process.env.PIRAIBQP_EMAIL_URL ?? SHEET;
 const file = () => sub("email.json");
 const RETRY_MS = 10 * 60e3;

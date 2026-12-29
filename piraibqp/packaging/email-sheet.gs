@@ -1,6 +1,7 @@
 // The script behind the "piraibqp users" Google Sheet (Extensions > Apps Script in that sheet; not part of the app).
 // Deployed as a web app (run as: me, access: anyone), it takes {"email": "..."} and adds the address once.
 // The answer is the same for a new and a known address, so it cannot be used to find out who is on the list.
+/** @OnlyCurrentDoc */ // may use this one sheet, none of the account's others
 const MAX_ROWS = 50000;
 
 function doPost(e) {

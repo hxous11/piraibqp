@@ -43,7 +43,7 @@ export function mount(root) {
       S.subjects ||= await api("subjects");
       if (!gone) draw();
     } catch (e) {
-      if (!gone) fill(body, h("p", { class: "error" }, e.message), button("btn", "Try again", () => (fill(body, h("p", { class: "muted" }, "Loading subjects…")), load())));
+      if (!gone) fill(body, h("p", { class: "error after" }, e.message), button("btn", "Try again", () => (fill(body, h("p", { class: "muted" }, "Loading subjects…")), load())));
     }
   }
   load();

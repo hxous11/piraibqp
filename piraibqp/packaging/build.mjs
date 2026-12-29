@@ -128,19 +128,17 @@ ${os === "mac" ? `  Double-click "Open piraibqp.command" in this folder.
 HOW TO USE
   piraibqp opens a page in your browser (served from this computer only) and shows
   its link in the window it starts in: keep that window open while you use it, and
-  press ctrl+c there (or Library > Settings > Stop piraibqp) to stop it.
-    Build    the paper is one sentence: "A 30-mark Biology paper, HL, from all paper
-             types, on unity and diversity." Click a word to change it (marks, subject,
-             level (HL: the whole course; SL: SL only), paper types, topics and
-             subtopics), then Build paper: the paper shows in the page; Download
-             PDF saves it.
-             Swap replaces a question with another on the same subtopic.
-    Library  your papers, Writing space (drop PDFs to add answer lines: 2 per mark)
-             and Settings.
+  press ctrl+c there (or Settings > Stop) to stop it.
+    New paper      choose a subject, tick topics, set the length, press Build.
+                   Download PDF saves the paper; Swap replaces a question.
+    My papers      everything you built.
+    Writing space  drop PDFs to add answer lines (2 per mark).
+    Settings       answer key, lines, folders, updates, Stop.
+  The first time, it asks for your email, once: it goes to the maker of piraibqp.
   Your papers, settings and unfinished builds are kept when piraibqp is closed.
   The terminal version:  piraibqp --cli
 
-SETTINGS (Library > Settings, or ? on the first menu of piraibqp --cli)
+SETTINGS (Settings, or ? on the first menu of piraibqp --cli)
   Save papers to   default folder (Documents/IB practice papers)
   Writing space    after each part / after the whole question / off; 2 lines per mark
   Keep downloaded papers  up to 200 MB / 500 MB / 1 GB / 2 GB
