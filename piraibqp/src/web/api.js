@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { addWritingSpace, clearAllCaches, MAX_MARKS, pieces } from "../core.js";
+import { hasEmail, saveEmail } from "../email.js";
+import { tryRemove } from "../files.js";
 import { CACHE_LIMITS, readJSON, saveSettings, settings, sub, writeJSON } from "../paths.js";
 import { openPdf, Pages } from "../pdf.js";
 import { applyUpdate, canSelfUpdate, checkForUpdate, manualHint } from "../update.js";
@@ -78,7 +80,7 @@ export function createApi(app) {
         return send(res, 200, publicJob(j));
       case "DELETE ":
         if (isBusy(j)) throw new HttpError(409, "It is still being built");
-        builds.remove(j);
+        builds.remove(j, j.outs, true);
         return send(res, 200, { ok: true });
       case "GET events":
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
@@ -148,7 +150,7 @@ export function createApi(app) {
         spaceOut.set(made, r.out);
         return send(res, 200, { id: made, name: path.basename(r.out), questions: r.questions, marked: r.marked });
       } finally {
-        fs.rmSync(tmp, { force: true });
+        tryRemove(tmp);
       }
     }
     if (id && req.method === "GET") {
@@ -195,6 +197,12 @@ export function createApi(app) {
   return async function api(req, res, url) {
     const parts = url.pathname.split("/").filter(Boolean).slice(1).map(decodeURIComponent); // after "api"
     const m = req.method;
+    // the email is asked for once, before anything else
+    if (parts[0] === "email" && m === "POST") {
+      if (!saveEmail((await readJson(req)).email)) throw new HttpError(400, "That does not look like an email address.");
+      return send(res, 200, { ok: true });
+    }
+    if (!hasEmail() && !["state", "stop", "update"].includes(parts[0])) throw new HttpError(403, "Enter your email first: reload this page.");
     switch (parts[0]) {
       case "subjects":
         return subjectRoutes(req, res, parts);
@@ -206,7 +214,7 @@ export function createApi(app) {
         if (m === "GET" || m === "POST") return updateRoutes(req, res);
         break;
       case "state":
-        if (m === "GET") return send(res, 200, { version, update: app.update.found, settings: settingsView(), draft: readJSON(sub("web", "draft.json"), null) });
+        if (m === "GET") return send(res, 200, { version, needsEmail: !hasEmail(), update: app.update.found, settings: settingsView(), draft: readJSON(sub("web", "draft.json"), null) });
         break;
       case "draft":
         if (m === "PUT") {

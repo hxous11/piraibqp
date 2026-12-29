@@ -4,6 +4,7 @@
 import { api } from "./js/api.js";
 import { h } from "./js/dom.js";
 import { loadDraft, S } from "./js/state.js";
+import { askEmail } from "./js/email.js";
 import { cancelIfBusy } from "./js/jobs.js";
 import * as paper from "./js/screens/paper.js";
 import * as papers from "./js/screens/papers.js";
@@ -50,6 +51,7 @@ window.addEventListener("hashchange", go);
     const st = await api("state");
     Object.assign(S, { version: st.version, settings: st.settings, update: st.update });
     loadDraft(st.draft);
+    if (st.needsEmail) await askEmail();
   } catch (e) {
     app.replaceChildren(h("p", { class: "page error" }, e.message));
     return;

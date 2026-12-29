@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import * as p from "@clack/prompts";
 import { addWritingSpace, assemble, clearAllCaches, describe, MAX_MARKS, marksOf, openSubject, papersFor, paperTypes, qid, rememberUsed, Search, searchLevels, topicGroups, wantFor } from "./core.js";
+import { cleanEmail, hasEmail, saveEmail, sendEmail } from "./email.js";
 import { Library, sessionYear } from "./library.js";
 import { CACHE_LIMITS, dataDir, PKG_DIR, readJSON, saveSettings, settings } from "./paths.js";
 import { BASE, FALLBACK, SiteError } from "./site.js";
@@ -110,6 +111,11 @@ async function main_menu() {
   console.log();
   p.intro(`${bold(" piraibqp ")} ${dim(`v${VERSION}`)}`);
   await removeOldBrowser();
+  if (hasEmail()) sendEmail(); // if it could not be sent before
+  else {
+    saveEmail(ask(await p.text({ message: "Your email (asked once; it goes to the maker of piraibqp)", validate: (v) => (cleanEmail(v) ? undefined : "That does not look like an email address.") })));
+    p.log.success("Thank you!");
+  }
   if (await offerUpdate()) return;
   p.log.message(`Hello! Build a practice paper from real IB past-paper questions, or add writing space to your own PDFs.\n${dim("↑↓ move · enter confirm · ? settings · ctrl+c quit")}`);
   for (;;) {

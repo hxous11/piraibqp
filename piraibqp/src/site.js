@@ -2,9 +2,10 @@
 // Listing pages are read once and cached; a PDF is fetched only when a build needs it. Requests are
 // paced (at most two at a time, a pause between starts). No stealth and no challenge solving: a
 // verification page stops the run. If the main site cannot be reached, the mirror (same pages, same
-// document ids) is used for the rest of the run.
+// document ids) is used; the main site is tried again after a while.
 import fs from "node:fs";
 import path from "node:path";
+import { request } from "./net.js";
 import { PKG_DIR } from "./paths.js";
 
 const clean = (u) => u.replace(/\/+$/, "");
@@ -14,6 +15,7 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(PKG_DIR, "package.json"), "
 const UA = `piraibqp/${VERSION} (personal study tool)`;
 const PACE_MS = 700; // at least this long between the starts of two requests
 const PARALLEL = 2; // requests in flight at once
+const BACK_MS = 10 * 60e3; // after this long a site that did not answer is tried again
 const MAX_BYTES = 60 * 1024 * 1024; // no single page or PDF is bigger than this
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,7 +52,9 @@ export function sessionOf(raw) {
 
 export class Site {
   // only a bare https origin (a local http one for testing) is used as a site: no paths, no credentials
-  #bases = [BASE, FALLBACK].filter((b, i, a) => b && SITE_URL.test(b) && a.indexOf(b) === i);
+  #all = [BASE, FALLBACK].filter((b, i, a) => b && SITE_URL.test(b) && a.indexOf(b) === i);
+  #bases = [...this.#all];
+  #leftAt = 0; // when the main site was given up
   #active = 0;
   #queue = [];
   #nextStart = 0;
@@ -77,11 +81,12 @@ export class Site {
 
   /**
    * GET one URL: bytes. Up to three tries per site; when the main site cannot be reached (network error,
-   * timeout, 5xx) the mirror takes over for the rest of the run. A verification page stops everything.
+   * timeout, 5xx) the mirror takes over for a while. A verification page stops everything.
    */
   async get(urlPath, { pdf = false } = {}) {
     if (!this.#bases.length) throw new SiteError(`PIRAIBQP_SITE must be a plain https address like https://dl.ibdocs.re (got ${BASE}).`);
     if (!urlPath.startsWith("/") || urlPath.startsWith("//")) throw new SiteError(`Unexpected path: ${urlPath}`);
+    if (this.#bases.length < this.#all.length && Date.now() - this.#leftAt > BACK_MS) this.#bases = [...this.#all];
     let last;
     for (;;) {
       const base = this.#bases[0];
@@ -99,16 +104,18 @@ export class Site {
         await sleep(1500 * (attempt + 1));
       }
       if (this.#bases.length > 1 && this.#bases[0] === base) {
-        this.#bases.shift(); // the main site is down: the mirror for the rest of this run
+        this.#bases.shift(); // the main site is down: the mirror for now
+        this.#leftAt = Date.now();
         continue;
       }
       break;
     }
-    throw new Error(`Could not load ${urlPath.length > 60 ? `${urlPath.slice(0, 60)}...` : urlPath} from ${this.#bases[0]} after 3 tries (${String(last?.cause?.code || last?.message || last).split("\n")[0]}). Check your connection.`);
+    this.#bases = [...this.#all]; // the next request tries both again
+    throw new Error(siteDown(last));
   }
 
   async #fetch(base, urlPath, pdf) {
-    const r = await fetch(base + urlPath, {
+    const r = await request(base + urlPath, {
       headers: { "User-Agent": UA, Accept: pdf ? "application/pdf" : "text/html" },
       redirect: "follow",
       signal: AbortSignal.timeout(90000),
@@ -182,6 +189,13 @@ export class Site {
     if (body.subarray(0, 4).toString() !== "%PDF") throw new Error(`${slug}: the file is not a PDF`);
     return body;
   }
+}
+
+/** Why nothing could be loaded: the website's own problem, or this computer's connection. */
+export function siteDown(e) {
+  const code = String(e?.cause?.code || e?.message || e).split("\n")[0];
+  if (/^HTTP 5/.test(code)) return `The past-papers website is down right now (${code}). Nothing is wrong with your computer or piraibqp: try again later.`;
+  return `The past-papers website could not be reached (${code}). Check your internet connection, then try again.`;
 }
 
 /** The body, stopping as soon as it passes MAX_BYTES (a missing or wrong content-length cannot fill memory). */

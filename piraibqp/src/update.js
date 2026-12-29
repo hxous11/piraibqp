@@ -15,6 +15,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { tryRemove } from "./files.js";
+import { request } from "./net.js";
 import { BUNDLE_DIR, PKG_DIR, readJSON, sub, writeJSON } from "./paths.js";
 
 export const REPO = "hxous11/piraibqp";
@@ -32,12 +34,15 @@ export function newer(a, b) {
   return false;
 }
 
+// Windows has its own tar; the one from Git for Windows, often found first, reads "C:\\..." as another computer
+const TAR = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+
 async function get(url, { json = false, max = 80 * 1024 * 1024, timeout = 4000, etag = null, meta = {} } = {}) {
   const u = new URL(url);
   if (u.protocol !== "https:" || !ALLOWED_HOSTS.has(u.host)) throw new Error(`refusing to download from ${u.host}`);
   const headers = { "User-Agent": "piraibqp-updater", Accept: json ? "application/vnd.github+json" : "application/octet-stream" };
   if (etag) headers["If-None-Match"] = etag;
-  const r = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(timeout) });
+  const r = await request(url, { headers, redirect: "follow", signal: AbortSignal.timeout(timeout) });
   if (!ALLOWED_HOSTS.has(new URL(r.url).host)) throw new Error(`download redirected to ${new URL(r.url).host}`);
   meta.etag = r.headers.get("etag");
   if (r.status === 304) return null; // unchanged since the last check
@@ -167,14 +172,14 @@ export function installArchive(tgz, expected, version, bundleDir) {
     const file = path.join(tmp, name);
     fs.writeFileSync(file, tgz);
     // every entry must sit inside app/ : no absolute paths, no "..", no links
-    const list = execFileSync("tar", ["-tvzf", file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
-    const names = execFileSync("tar", ["-tzf", file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
+    const list = execFileSync(TAR, ["-tvzf", file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
+    const names = execFileSync(TAR, ["-tzf", file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
     if (!names.length || names.some((n) => !/^(\.\/)?app(\/|$)/.test(n) || n.split(/[\\/]/).includes("..") || path.isAbsolute(n)))
       throw new Error("unexpected files in the update");
     if (list.some((l) => /^[lh]/.test(l))) throw new Error("links in the update");
     const out = path.join(tmp, "x");
     fs.mkdirSync(out);
-    execFileSync("tar", ["-xzf", file, "-C", out]);
+    execFileSync(TAR, ["-xzf", file, "-C", out]);
     const app = path.join(out, "app");
     const pkg = readJSON(path.join(app, "package.json"), {});
     if (pkg.name !== "piraibqp" || pkg.version !== version || !fs.existsSync(path.join(app, "bin", "piraibqp.js")))
@@ -183,7 +188,7 @@ export function installArchive(tgz, expected, version, bundleDir) {
     fs.rmSync(dest, { recursive: true, force: true });
     fs.cpSync(app, dest, { recursive: true });
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    tryRemove(tmp);
   }
 }
 

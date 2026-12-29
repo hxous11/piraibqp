@@ -7,6 +7,7 @@ import { build } from "./compose.js";
 import { contentRegions } from "./extract/language.js";
 import { findQuestions } from "./extract/paper.js";
 import { openPdf, Pages } from "./pdf.js";
+import { remove } from "./files.js";
 import { sessionKey, sessionYear } from "./library.js";
 import { dataDir, readJSON, settings, sub, writeJSON } from "./paths.js";
 import { BASE, SiteError } from "./site.js";
@@ -640,7 +641,7 @@ export async function addWritingSpace(file, { outDir = path.dirname(file), name 
 export function clearAllCaches(lib) {
   lib.clearCache();
   lib.tagSets.clear();
-  for (const d of ["docs", "subjects", "syllabus", "guides", "tags"]) fs.rmSync(path.join(dataDir(), "index", d), { recursive: true, force: true });
-  fs.rmSync(path.join(dataDir(), "index", "subjects.json"), { force: true });
-  fs.rmSync(recentFile(), { force: true });
+  for (const d of ["docs", "subjects", "syllabus", "guides", "tags"]) remove(path.join(dataDir(), "index", d));
+  remove(path.join(dataDir(), "index", "subjects.json"));
+  remove(recentFile());
 }

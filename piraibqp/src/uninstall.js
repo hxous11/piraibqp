@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { remove } from "./files.js";
 import { BUNDLE_DIR, dataDir, osDataDir, PKG_DIR } from "./paths.js";
 import { installKind } from "./update.js";
 
@@ -61,7 +62,7 @@ export function run(p = plan()) {
   for (const d of p.remove) {
     if (d === BUNDLE_DIR) continue; // last, below
     try {
-      fs.rmSync(d, { recursive: true, force: true });
+      remove(d);
       out.push(`Removed ${d}`);
     } catch (e) {
       out.push(`Could not remove ${d}: ${e.code || e.message}`);
@@ -84,7 +85,7 @@ export function run(p = plan()) {
     out.push("Started the Windows uninstaller: follow its window to finish.");
   } else if (p.remove.includes(BUNDLE_DIR)) {
     try {
-      fs.rmSync(BUNDLE_DIR, { recursive: true, force: true });
+      remove(BUNDLE_DIR);
       out.push(`Removed ${BUNDLE_DIR}`);
     } catch (e) {
       out.push(`Could not remove ${BUNDLE_DIR}: ${e.code || e.message} (delete the folder yourself)`);

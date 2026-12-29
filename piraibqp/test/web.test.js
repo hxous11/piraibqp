@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
+process.env.PIRAIBQP_EMAIL_URL = "";
 const HOME = (process.env.PIRAIBQP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "piraibqp-web-")));
 const QUESTIONS = ["Explain how a tariff affects domestic producers and imports.", "Explain how a subsidy affects the supply of a good and the market equilibrium."];
 const PAPERS = [2021, 2022, 2023, 2024].map((y) => ({ slug: `economics-paper-2-hl-${y}`, title: "Economics paper 2 HL", session: `May ${y}`, y }));
@@ -56,6 +57,7 @@ test("web app: set up, count, build, find questions in the PDF, swap, undo, dele
     assert.fail(what);
   };
   try {
+    await call("email", "POST", { email: "someone@example.com" });
     await call("settings", "PUT", { outDir: path.join(HOME, "out") });
     const view = (await call("subjects/economics")).data;
     assert.equal(view.groups.length, 4);

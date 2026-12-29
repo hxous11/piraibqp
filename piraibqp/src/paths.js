@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { rename, tryRemove } from "./files.js";
 
 export const PKG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** Installed from a standalone installer: <folder>/runtime + <folder>/app (this package). */
@@ -55,7 +56,12 @@ export function writeJSON(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value));
-  fs.renameSync(tmp, file);
+  try {
+    rename(tmp, file);
+  } catch (e) {
+    tryRemove(tmp);
+    throw e;
+  }
 }
 
 const DEFAULT_SETTINGS = {

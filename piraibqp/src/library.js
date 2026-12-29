@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { remove, rename, tryRemove } from "./files.js";
 import { buildModel, classifyQuestion, MODEL_VERSION, TAG_VERSION } from "./classify.js";
 import { contentRegions, findSections, linesForWords } from "./extract/language.js";
 import { builtInGuide } from "./guides.js";
@@ -73,8 +74,12 @@ export class Library {
     const file = sub("index", "subjects.json");
     let idx = readJSON(file, null);
     if (refresh || !fresh(idx, 14)) {
-      idx = { synced: Date.now(), list: await (await this.browser()).subjects() };
-      writeJSON(file, idx);
+      try {
+        idx = { synced: Date.now(), list: await (await this.browser()).subjects() };
+        writeJSON(file, idx);
+      } catch (e) {
+        if (!idx?.list) throw e; // site down: the last list still opens the subjects already read
+      }
     }
     return idx.list.filter((s) => listed(s.name)).map((s) => ({ ...s, acq: isAcquisition(s.name) })).sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -201,13 +206,15 @@ export class Library {
     this.touched.add(p);
     if (fs.existsSync(p)) {
       const now = new Date();
-      fs.utimesSync(p, now, now);
+      try {
+        fs.utimesSync(p, now, now);
+      } catch {} // only the order of the cache
       return p;
     }
     const bytes = await (await this.browser()).download(slug);
     const tmp = `${p}.${process.pid}.part`; // a cut-off download never looks like a cached PDF
     fs.writeFileSync(tmp, bytes);
-    fs.renameSync(tmp, p);
+    rename(tmp, p);
     return p;
   }
 
@@ -220,7 +227,7 @@ export class Library {
     let total = 0;
     for (const x of files) {
       total += x.size;
-      if (total > cap && !keep.has(x.f)) fs.rmSync(x.f, { force: true });
+      if (total > cap && !keep.has(x.f)) tryRemove(x.f);
     }
   }
 
@@ -231,7 +238,7 @@ export class Library {
   }
 
   clearCache() {
-    fs.rmSync(path.dirname(this.pdfPath("x")), { recursive: true, force: true });
+    remove(path.dirname(this.pdfPath("x")));
     this.docs.clear();
   }
 

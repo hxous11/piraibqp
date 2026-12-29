@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { assemble, Cancelled, describe, papersFor, paperTypes, qid, rememberUsed, Search, searchLevels, topicGroups, wantFor } from "../core.js";
+import { explain, rename, tryRemove } from "../files.js";
 import { readJSON, saveSettings, settings, sub, writeJSON } from "../paths.js";
 import { HttpError } from "./http.js";
 
@@ -168,7 +169,7 @@ export class Builds {
           this.lib.saveTags(); // what was learnt about the papers read is kept; the paper and its questions are not
           return this.discard(j, made?.outs);
         }
-        Object.assign(j, { status: "failed", stage: "Stopped", error: errText(e) });
+        Object.assign(j, { status: "failed", stage: "Stopped", error: explain(e, "The paper could not be saved.") || errText(e) });
         if (process.env.DEBUG) this.log(e?.stack || e);
       }
       j.search = null;
@@ -192,11 +193,12 @@ export class Builds {
     this.emit(j, true);
   }
 
-  /** Delete a job and the PDFs it made. */
-  remove(j, outs = j.outs) {
-    for (const f of outs || []) fs.rmSync(f, { force: true });
+  /** Delete a job and the PDFs it made. sure: stop when a PDF cannot be deleted (it is open in another program). */
+  remove(j, outs = j.outs, sure = false) {
+    const left = (outs || []).filter((f) => !tryRemove(f));
+    if (left.length && sure) throw new HttpError(409, `${path.basename(left[0])} is open in another program. Close it, then delete the paper.`);
     this.jobs.delete(j.id);
-    fs.rmSync(jobFile(j.id), { force: true });
+    tryRemove(jobFile(j.id));
   }
 
   // ---------- swapping questions
@@ -238,12 +240,16 @@ export class Builds {
       const old = j.outs || [];
       // the new PDF is made first (under a spare name), so a failure leaves the paper as it was
       const made = await this.make(j, ctx, next, {}, `${j.file} (new)`);
-      for (const f of old) fs.rmSync(f, { force: true });
+      for (const f of old) tryRemove(f); // one that is open in a PDF reader stays; the new one keeps its spare name
       made.outs = made.outs.map((f, i) => {
         const to = old[i] && path.dirname(old[i]) === path.dirname(f) ? old[i] : f.replace(/ \(new\)(?=[^/\\]*$)/, "");
         if (fs.existsSync(to)) return f; // never write over another file
-        fs.renameSync(f, to);
-        return to;
+        try {
+          rename(f, to);
+          return to;
+        } catch {
+          return f;
+        }
       });
       Object.assign(j, made);
       return before;

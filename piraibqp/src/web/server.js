@@ -13,9 +13,11 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { explain } from "../files.js";
 import { Library } from "../library.js";
 import { PKG_DIR, readJSON, sub } from "../paths.js";
 import { SiteError } from "../site.js";
+import { sendEmail } from "../email.js";
 import { checkForUpdate } from "../update.js";
 import { createApi } from "./api.js";
 import { Builds } from "./builds.js";
@@ -106,7 +108,7 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
       } catch (e) {
         const status = e instanceof HttpError ? e.status : e instanceof SiteError ? 502 : 500;
         if (status === 500 && process.env.DEBUG) log(e?.stack || e);
-        if (!res.headersSent) send(res, status, { error: errText(e) });
+        if (!res.headersSent) send(res, status, { error: explain(e, "The file could not be saved.") || errText(e) });
       }
       return;
     }
@@ -135,16 +137,17 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
       server = await listen(chosen);
       break;
     } catch (e) {
-      if (e.code !== "EADDRINUSE" || i >= 10) throw e;
+      // EACCES: Windows keeps some ports for itself (Hyper-V, WSL); then any free one
+      if ((e.code !== "EADDRINUSE" && e.code !== "EACCES") || chosen === 0) throw e;
       // already running? then just open it
-      const other = await fetch(`http://127.0.0.1:${chosen}/api/ping`).then((r) => r.json()).catch(() => null);
+      const other = e.code === "EADDRINUSE" && await fetch(`http://127.0.0.1:${chosen}/api/ping`).then((r) => r.json()).catch(() => null);
       if (other?.app === "piraibqp") {
         const link = `http://127.0.0.1:${chosen}/?k=${key}`;
         log(`piraibqp is already running: ${link}`);
         if (open) openBrowser(link);
         return null;
       }
-      chosen++;
+      chosen = i >= 10 || e.code === "EACCES" || chosen >= 65535 ? 0 : chosen + 1;
     }
   }
   const link = `http://127.0.0.1:${server.address().port}/?k=${key}`;
@@ -153,7 +156,9 @@ export async function startWeb({ port = Number(process.env.PIRAIBQP_PORT) || DEF
   if (signals) {
     process.once("SIGINT", () => stop());
     process.once("SIGTERM", () => stop());
+    if (process.platform === "win32") process.once("SIGHUP", () => stop()); // its window was closed
   }
+  sendEmail(); // if it could not be sent before
   if (updates) checkForUpdate(VERSION).then((u) => {
     update.found = u;
     if (u) log(`piraibqp ${u.version} is available: Settings → Update in the page.`);

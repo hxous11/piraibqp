@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
+process.env.PIRAIBQP_EMAIL_URL = ""; // tests never write to the real sheet
 process.env.PIRAIBQP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "piraibqp-test-"));
 const { metaFromTitle, pairKey } = await import("../src/extract/meta.js");
 const { isEnglishSubject } = await import("../src/library.js");
@@ -374,6 +375,13 @@ test("web: only this computer, only with the link's key, no cross-site changes",
     const state = await fetch(`${base}/api/state`, { headers: { cookie } }).then((r) => r.json());
     assert.ok(state.settings.outDir);
     assert.equal((await fetch(`${base}/?k=wrong`, { redirect: "manual" })).status, 401);
+    // the email comes first
+    const h = { cookie, "x-piraibqp": "1" };
+    assert.equal(state.needsEmail, true);
+    assert.equal((await fetch(`${base}/api/jobs`, { headers: h })).status, 403);
+    assert.equal((await fetch(`${base}/api/email`, { method: "POST", headers: h, body: JSON.stringify({ email: "nobody" }) })).status, 400);
+    assert.equal((await fetch(`${base}/api/email`, { method: "POST", headers: h, body: JSON.stringify({ email: "someone@example.com" }) })).status, 200);
+    assert.equal((await fetch(`${base}/api/state`, { headers: h }).then((r) => r.json())).needsEmail, false);
     // a change without the app's own header (what a form on another site would send) is refused
     assert.equal((await fetch(`${base}/api/draft`, { method: "PUT", headers: { cookie }, body: "{}" })).status, 403);
     assert.equal((await fetch(`${base}/api/draft`, { method: "PUT", headers: { cookie, "x-piraibqp": "1", origin: "http://evil.example" }, body: "{}" })).status, 403);
